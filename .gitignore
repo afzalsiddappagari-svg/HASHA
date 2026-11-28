@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+
+# Junction / local symlink
+hasha-app
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+*.egg-info/
+
+# Databases & local run artifacts
+*.db
+*.sqlite
+*.sqlite3
+hasha.db
+hasha-backend/hasha.db
+
+# Environment variables
+.env
+.env*.local
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
