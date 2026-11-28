@@ -17,7 +17,8 @@ export async function exportGovtExcelRegister(
 ): Promise<ExportResult> {
   try {
     const today = new Date().toISOString().split('T')[0];
-    const filename = `HASHA_Register_${today}.xlsx`;
+    const cleanWorkerName = (worker?.name || 'Padma_Rani').replace(/\s+/g, '_');
+    const filename = `HASHA_${cleanWorkerName}_${today}.xlsx`;
 
     const workerName = worker?.name || 'Padma Rani';
     const ashaId = worker?.ashaId || 'ASHA-1042';

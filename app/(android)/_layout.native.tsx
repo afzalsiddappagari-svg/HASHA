@@ -8,7 +8,16 @@ import { useHashaStore } from '../../src/store/useHashaStore';
 
 export default function AndroidTabsLayout() {
   const router = useRouter();
-  const { worker, isLoggedIn, logout, visits, highRiskCount } = useHashaStore();
+  const {
+    worker,
+    respectfulWorkerName,
+    isLoggedIn,
+    logout,
+    visits,
+    highRiskCount,
+    speechMuted,
+    toggleSpeechMute,
+  } = useHashaStore();
 
   const handleLogout = async () => {
     await logout();
@@ -20,18 +29,32 @@ export default function AndroidTabsLayout() {
       {/* Top Clinical Header Bar for Android */}
       <View style={styles.headerBar}>
         <View style={styles.brandGroup}>
-          <HashaLogo size={34} variant="horizontal" showTagline={false} />
+          <HashaLogo size={32} variant="horizontal" showTagline={false} />
         </View>
 
         {isLoggedIn && worker && (
           <View style={styles.workerBadgeGroup}>
+            {/* Speaker Toggle */}
+            <TouchableOpacity
+              onPress={toggleSpeechMute}
+              style={[styles.speakerBtn, speechMuted && styles.speakerBtnMuted]}
+              activeOpacity={0.7}
+            >
+              <Ionicons
+                name={speechMuted ? 'volume-mute' : 'volume-high'}
+                size={16}
+                color={speechMuted ? '#94A3B8' : '#0F766E'}
+              />
+            </TouchableOpacity>
+
             <View style={styles.badge}>
               <Text style={styles.badgeText} numberOfLines={1}>
-                👩‍⚕️ {worker.name} • {worker.ward}
+                👩‍⚕️ {respectfulWorkerName} • {worker.ward}
               </Text>
             </View>
+
             <TouchableOpacity onPress={handleLogout} style={styles.logoutBtn} activeOpacity={0.7}>
-              <Ionicons name="log-out-outline" size={18} color="#64748B" />
+              <Ionicons name="people-outline" size={17} color="#64748B" />
             </TouchableOpacity>
           </View>
         )}
@@ -111,6 +134,15 @@ const styles = StyleSheet.create({
   workerBadgeGroup: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
+  },
+  speakerBtn: {
+    padding: 6,
+    borderRadius: 8,
+    backgroundColor: '#CCFBF1',
+  },
+  speakerBtnMuted: {
+    backgroundColor: '#F1F5F9',
   },
   badge: {
     backgroundColor: '#CCFBF1',

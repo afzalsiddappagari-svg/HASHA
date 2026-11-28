@@ -9,7 +9,16 @@ import { exportGovtExcelRegister } from '../../src/engine/excelExporter';
 export default function WebLayout() {
   const router = useRouter();
   const pathname = usePathname();
-  const { worker, isLoggedIn, logout, visits, setNotification } = useHashaStore();
+  const {
+    worker,
+    respectfulWorkerName,
+    isLoggedIn,
+    logout,
+    visits,
+    setNotification,
+    speechMuted,
+    toggleSpeechMute,
+  } = useHashaStore();
 
   const handleLogout = async () => {
     await logout();
@@ -45,11 +54,28 @@ export default function WebLayout() {
 
           {isLoggedIn && !isAuthPage && worker && (
             <View style={styles.headerControls}>
-              {/* Profile Badge */}
+              {/* Speaker Voice Mute / Unmute Toggle */}
+              <TouchableOpacity
+                style={[styles.speakerToggleBtn, speechMuted && styles.speakerToggleBtnMuted]}
+                onPress={toggleSpeechMute}
+                activeOpacity={0.8}
+                accessibilityLabel={speechMuted ? 'Voice Muted (Tap to Unmute)' : 'Voice Audio Active (Tap to Mute)'}
+              >
+                <Ionicons
+                  name={speechMuted ? 'volume-mute' : 'volume-high'}
+                  size={18}
+                  color={speechMuted ? '#94A3B8' : '#0F766E'}
+                />
+                <Text style={[styles.speakerToggleText, speechMuted && styles.speakerToggleTextMuted]}>
+                  {speechMuted ? 'Voice Off' : 'Voice On'}
+                </Text>
+              </TouchableOpacity>
+
+              {/* Culturally Respectful Profile Badge */}
               <View style={styles.workerBadge}>
                 <Ionicons name="medkit" size={16} color="#0F766E" style={{ marginRight: 6 }} />
                 <Text style={styles.workerBadgeText}>
-                  👩‍⚕️ {worker.name} • ID: {worker.ashaId} • {worker.ward}
+                  👩‍⚕️ Namaskaram, {respectfulWorkerName} • ID: {worker.ashaId}
                 </Text>
               </View>
 
@@ -63,14 +89,14 @@ export default function WebLayout() {
                 <Text style={styles.exportHeaderText}>📥 Export Govt Excel (.xlsx)</Text>
               </TouchableOpacity>
 
-              {/* Logout Button */}
+              {/* Switch Worker / Logout Button */}
               <TouchableOpacity
                 style={styles.logoutBtn}
                 onPress={handleLogout}
                 activeOpacity={0.8}
               >
-                <Ionicons name="log-out-outline" size={18} color="#64748B" />
-                <Text style={styles.logoutText}>Logout</Text>
+                <Ionicons name="people-outline" size={16} color="#64748B" />
+                <Text style={styles.logoutText}>Switch Worker</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -117,6 +143,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  speakerToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#CCFBF1',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  speakerToggleBtnMuted: {
+    backgroundColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
+  },
+  speakerToggleText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0F766E',
+    marginLeft: 4,
+  },
+  speakerToggleTextMuted: {
+    color: '#94A3B8',
   },
   workerBadge: {
     flexDirection: 'row',
