@@ -1,8 +1,9 @@
-// Web Workspace for HASHA
-// Fixed 240px Clinical Sidebar (Logo + 2 Nav Buttons + Profile/Logout) + Main Viewport
+// Responsive Workspace for HASHA
+// Desktop: 240px Clinical Left Sidebar + Main Viewport
+// Mobile: Top App Bar (Logo + Profile) + Content + Bottom Navigation Bar (Voice & Records)
 
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { useRouter, Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useHashaStore } from '../../src/store/useHashaStore';
@@ -12,6 +13,9 @@ import { RecordsTableView } from '../../src/components/RecordsTableView';
 
 export default function WebWorkspace() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isMobile = width < 768;
+
   const { isLoggedIn, isLoaded, registeredWorker, activeTab, setActiveTab, logout } = useHashaStore();
 
   if (isLoaded && !isLoggedIn) {
@@ -26,6 +30,74 @@ export default function WebWorkspace() {
   const workerName = registeredWorker?.fullName || 'Padma';
   const workerId = registeredWorker?.uniqueId || 'ASHA-1042';
 
+  if (isMobile) {
+    // MOBILE VIEWPORT LAYOUT:
+    // Top App Bar (Logo + Profile/Logout)
+    // Active Content Viewport
+    // Bottom Navigation Bar (2 Buttons: Voice & Records)
+    return (
+      <View style={styles.mobileShell}>
+        {/* Top App Bar */}
+        <View style={styles.mobileTopBar}>
+          <View style={styles.mobileLogoGroup}>
+            <HashaLogo size={32} variant="horizontal" showTagline={false} />
+          </View>
+          <View style={styles.mobileProfileBadge}>
+            <Text style={styles.mobileProfileText} numberOfLines={1}>
+              {workerName} • {workerId}
+            </Text>
+            <TouchableOpacity
+              onPress={handleLogout}
+              style={styles.logoutBtn}
+              accessibilityLabel="Logout"
+            >
+              <Ionicons name="log-out-outline" size={18} color="#DC2626" />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Middle Content View */}
+        <ScrollView style={styles.mobileContent} contentContainerStyle={styles.mobileContentContainer}>
+          {activeTab === 'voice' ? <VoiceStudioView /> : <RecordsTableView />}
+        </ScrollView>
+
+        {/* Bottom Navigation Bar (2 Clean Buttons Only: Voice & Records) */}
+        <View style={styles.mobileBottomNav}>
+          <TouchableOpacity
+            style={[styles.mobileNavBtn, activeTab === 'voice' && styles.mobileNavBtnActive]}
+            onPress={() => setActiveTab('voice')}
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name="mic"
+              size={22}
+              color={activeTab === 'voice' ? '#0F766E' : '#64748B'}
+            />
+            <Text style={[styles.mobileNavLabel, activeTab === 'voice' && styles.mobileNavLabelActive]}>
+              Voice
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.mobileNavBtn, activeTab === 'records' && styles.mobileNavBtnActive]}
+            onPress={() => setActiveTab('records')}
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name="document-text"
+              size={22}
+              color={activeTab === 'records' ? '#0F766E' : '#64748B'}
+            />
+            <Text style={[styles.mobileNavLabel, activeTab === 'records' && styles.mobileNavLabelActive]}>
+              Records
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  // DESKTOP VIEWPORT LAYOUT (Fixed 240px Clinical Left Sidebar)
   return (
     <View style={styles.shell}>
       {/* 240px Fixed Clinical Left Sidebar */}
@@ -102,6 +174,7 @@ export default function WebWorkspace() {
 }
 
 const styles = StyleSheet.create({
+  // Desktop Styles
   shell: {
     flex: 1,
     flexDirection: 'row',
@@ -202,5 +275,79 @@ const styles = StyleSheet.create({
   },
   mainContainer: {
     padding: 28,
+  },
+
+  // Mobile Styles
+  mobileShell: {
+    flex: 1,
+    flexDirection: 'column',
+    height: '100vh' as any,
+    backgroundColor: '#F8FAFC',
+  },
+  mobileTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  mobileLogoGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  mobileProfileBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    gap: 6,
+  },
+  mobileProfileText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  mobileContent: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
+  mobileContentContainer: {
+    padding: 16,
+    paddingBottom: 24,
+  },
+  mobileBottomNav: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    height: 62,
+    paddingBottom: 6,
+    paddingTop: 6,
+  },
+  mobileNavBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+  },
+  mobileNavBtnActive: {
+    // Active styling
+  },
+  mobileNavLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  mobileNavLabelActive: {
+    fontWeight: '700',
+    color: '#0F766E',
   },
 });
