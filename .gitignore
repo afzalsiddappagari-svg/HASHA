@@ -39,3 +39,36 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Videos & Screen Recordings
+*.mp4
+*.mov
+*.webm
+*.avi
+*.mkv
+*.m4v
+*.flv
+videos/
+demos/
+recordings/
+
+# Test Suites & Verification Scripts
+test_*.js
+test_*.ts
+test_*.py
+verify_*.py
+*_test.*
+test/
+tests/
+test_engine_audit.js
+verify_backend.py
+
+# Documentation & Office Files
+docs/
+documentation/
+walkthroughs/
+hasha-backend/README.md
+*.doc
+*.docx
+*.pdf
+*.pptx
