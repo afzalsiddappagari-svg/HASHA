@@ -17,10 +17,29 @@ import { parseVoiceInput } from '../engine/voiceParser';
 import {
   speakFemaleMicGreeting,
   speakDynamicConfirmation,
+  speakNavigationConfirmation,
+  speakDateQueryConfirmation,
+  speakExportConfirmation,
 } from '../engine/femaleVoiceEngine';
+import { exportRecordsToExcel } from '../engine/excelExporter';
+import { useRouter } from 'expo-router';
 
 export const VoiceStudioView: React.FC = () => {
-  const { registeredWorker, addRecord, compoundUpdateRecord, selectedDate } = useHashaStore();
+  const {
+    registeredWorker,
+    addRecord,
+    compoundUpdateRecord,
+    selectedDate,
+    setSelectedDate,
+    setActiveTab,
+    getFilteredRecords,
+    getRecordsForDate,
+  } = useHashaStore();
+
+  let router: any = null;
+  try {
+    router = useRouter();
+  } catch {}
 
   const [transcript, setTranscript] = useState('');
   const [isRecording, setIsRecording] = useState(false);
@@ -118,29 +137,97 @@ export const VoiceStudioView: React.FC = () => {
     }
   };
 
-  // Process the spoken or entered voice note
+  // Process the spoken or entered voice note (Intents 1, 2, 3 + Edit + Add)
   const handleProcess = async () => {
     if (!transcript.trim()) return;
 
     setIsProcessing(true);
     const spokenUtterance = transcript;
-    const result = parseVoiceInput(spokenUtterance);
+    const result = parseVoiceInput(spokenUtterance, selectedDate);
 
-    if (result.mode === 'EDIT_VISIT') {
-      // Compound Voice Edit (matches Patient Name + Mobile Number)
+    // Intent 1A: OPEN_RECORDS (Touchless Screen Navigation)
+    if (result.mode === 'OPEN_RECORDS') {
+      setActiveTab('records');
+      if (Platform.OS !== 'web' && router) {
+        try {
+          router.push('/(android)/register');
+        } catch {}
+      }
+      const { replyText } = speakNavigationConfirmation({
+        workerName,
+        targetTab: 'records',
+        spokenText: spokenUtterance,
+      });
+      setStatusMessage(replyText);
+      setIsSuccess(true);
+    }
+    // Intent 1B: OPEN_VOICE (Touchless Return to Voice)
+    else if (result.mode === 'OPEN_VOICE') {
+      setActiveTab('voice');
+      if (Platform.OS !== 'web' && router) {
+        try {
+          router.push('/(android)/voice');
+        } catch {}
+      }
+      const { replyText } = speakNavigationConfirmation({
+        workerName,
+        targetTab: 'voice',
+        spokenText: spokenUtterance,
+      });
+      setStatusMessage(replyText);
+      setIsSuccess(true);
+    }
+    // Intent 2: QUERY_DATE_RECORDS (Touchless Date Selection & Lookup)
+    else if (result.mode === 'QUERY_DATE_RECORDS') {
+      const targetDate = result.targetDate || selectedDate;
+      setSelectedDate(targetDate);
+      setActiveTab('records');
+      if (Platform.OS !== 'web' && router) {
+        try {
+          router.push('/(android)/register');
+        } catch {}
+      }
+      const recordsForDate = getRecordsForDate(targetDate);
+      const { replyText } = speakDateQueryConfirmation({
+        workerName,
+        date: targetDate,
+        count: recordsForDate.length,
+        spokenText: spokenUtterance,
+      });
+      setStatusMessage(replyText);
+      setIsSuccess(true);
+    }
+    // Intent 3: EXPORT_EXCEL (Touchless Excel Download)
+    else if (result.mode === 'EXPORT_EXCEL') {
+      const workerId = registeredWorker?.uniqueId || 'ASHA-1042';
+      await exportRecordsToExcel({
+        uniqueId: workerId,
+        workerName,
+        selectedDate,
+        records: getFilteredRecords(),
+      });
+      const { replyText } = speakExportConfirmation({
+        workerName,
+        date: selectedDate,
+        spokenText: spokenUtterance,
+      });
+      setStatusMessage(replyText);
+      setIsSuccess(true);
+    }
+    // Compound Voice Edit (Patient Name + Mobile Number)
+    else if (result.mode === 'EDIT_VISIT') {
       const editResult = await compoundUpdateRecord(
         result.targetName || '',
         result.targetMobile,
         {
-          ...(result.record.age !== '—' ? { age: result.record.age } : {}),
-          ...(result.record.symptoms ? { symptoms: result.record.symptoms } : {}),
-          ...(result.record.action ? { action: result.record.action } : {}),
-          ...(result.record.priority ? { priority: result.record.priority } : {}),
+          ...(result.record?.age !== '—' && result.record?.age ? { age: result.record.age } : {}),
+          ...(result.record?.symptoms ? { symptoms: result.record.symptoms } : {}),
+          ...(result.record?.action ? { action: result.record.action } : {}),
+          ...(result.record?.priority ? { priority: result.record.priority } : {}),
         }
       );
 
       if (editResult.found && editResult.record) {
-        // Speak dynamic female confirmation in the exact same language spoken
         const { replyText } = speakDynamicConfirmation({
           workerName,
           patientName: editResult.record.patientName,
@@ -155,8 +242,9 @@ export const VoiceStudioView: React.FC = () => {
         setStatusMessage(notFound);
         setIsSuccess(false);
       }
-    } else {
-      // Add Patient Visit
+    }
+    // Default: Add Patient Visit
+    else if (result.record) {
       await addRecord({
         patientName: result.record.patientName,
         mobileNumber: result.record.mobileNumber,
@@ -167,7 +255,6 @@ export const VoiceStudioView: React.FC = () => {
         date: selectedDate,
       });
 
-      // Speak dynamic female confirmation in the exact same language spoken
       const { replyText } = speakDynamicConfirmation({
         workerName,
         patientName: result.record.patientName,
@@ -272,6 +359,30 @@ export const VoiceStudioView: React.FC = () => {
       <View style={styles.chipsRow}>
         <TouchableOpacity
           style={styles.chip}
+          onPress={() => handleDemoChip('records open cheyyi')}
+        >
+          <Text style={styles.chipText}>records open cheyyi</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.chip}
+          onPress={() => handleDemoChip('November 27 records chupinchu')}
+        >
+          <Text style={styles.chipText}>November 27 records</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.chip}
+          onPress={() => handleDemoChip('yesterday records')}
+        >
+          <Text style={styles.chipText}>yesterday records</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.chip}
+          onPress={() => handleDemoChip('export excel')}
+        >
+          <Text style={styles.chipText}>export excel</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.chip}
           onPress={() =>
             handleDemoChip(
               'ee perutho unna manishi Kavitha and ee mobile number 9876543210 row lo unna ammayi age 29 marchu'
@@ -289,16 +400,6 @@ export const VoiceStudioView: React.FC = () => {
           }
         >
           <Text style={styles.chipText}>Anitha 9876543210 (Preeclampsia)</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.chip}
-          onPress={() =>
-            handleDemoChip(
-              'Sunita Devi mobile 9123456780 age 25, 6 months pregnant, mild weakness, IFA tablets given'
-            )
-          }
-        >
-          <Text style={styles.chipText}>Sunita Devi 9123456780 (ANC)</Text>
         </TouchableOpacity>
       </View>
     </View>

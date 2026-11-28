@@ -1,7 +1,7 @@
 // Clean Records Table View for HASHA
 // Date Dropdown • SheetJS Excel Export • Compound Edit Yellow Flash • Clinical Aesthetics
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,25 +9,44 @@ import {
   ScrollView,
   StyleSheet,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useHashaStore } from '../store/useHashaStore';
 import { exportRecordsToExcel } from '../engine/excelExporter';
+import { parseVoiceInput } from '../engine/voiceParser';
+import {
+  speakFemaleMicGreeting,
+  speakNavigationConfirmation,
+  speakDateQueryConfirmation,
+  speakExportConfirmation,
+} from '../engine/femaleVoiceEngine';
+import { useRouter } from 'expo-router';
 
 export const RecordsTableView: React.FC = () => {
   const {
     registeredWorker,
     selectedDate,
     setSelectedDate,
+    setActiveTab,
     getAvailableDates,
     getFilteredRecords,
+    getRecordsForDate,
     lastUpdatedId,
     deleteRecord,
   } = useHashaStore();
 
+  let router: any = null;
+  try {
+    router = useRouter();
+  } catch {}
+
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [exportNotice, setExportNotice] = useState('');
+  const [voiceNotice, setVoiceNotice] = useState('');
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<any>(null);
 
   const dates = getAvailableDates();
   const records = getFilteredRecords();
@@ -51,9 +70,105 @@ export const RecordsTableView: React.FC = () => {
     }
   };
 
+  // Handles hands-free voice commands directly from the Records screen
+  const handleVoiceQuery = async (query: string) => {
+    if (!query.trim()) return;
+    const result = parseVoiceInput(query, selectedDate);
+
+    if (result.mode === 'OPEN_VOICE') {
+      setActiveTab('voice');
+      if (Platform.OS !== 'web' && router) {
+        try {
+          router.push('/(android)/voice');
+        } catch {}
+      }
+      const { replyText } = speakNavigationConfirmation({
+        workerName,
+        targetTab: 'voice',
+        spokenText: query,
+      });
+      setVoiceNotice(replyText);
+      setTimeout(() => setVoiceNotice(''), 4000);
+    } else if (result.mode === 'QUERY_DATE_RECORDS') {
+      const targetDate = result.targetDate || selectedDate;
+      setSelectedDate(targetDate);
+      const count = getRecordsForDate(targetDate).length;
+      const { replyText } = speakDateQueryConfirmation({
+        workerName,
+        date: targetDate,
+        count,
+        spokenText: query,
+      });
+      setVoiceNotice(replyText);
+      setTimeout(() => setVoiceNotice(''), 4500);
+    } else if (result.mode === 'EXPORT_EXCEL') {
+      await handleExport();
+      const { replyText } = speakExportConfirmation({
+        workerName,
+        date: selectedDate,
+        spokenText: query,
+      });
+      setVoiceNotice(replyText);
+      setTimeout(() => setVoiceNotice(''), 4000);
+    } else if (result.mode === 'OPEN_RECORDS') {
+      const { replyText } = speakNavigationConfirmation({
+        workerName,
+        targetTab: 'records',
+        spokenText: query,
+      });
+      setVoiceNotice(replyText);
+      setTimeout(() => setVoiceNotice(''), 4000);
+    }
+  };
+
+  // Toggle voice listening on Records screen
+  const handleToggleVoice = () => {
+    if (isListening) {
+      setIsListening(false);
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {}
+      }
+      return;
+    }
+
+    speakFemaleMicGreeting(workerName);
+
+    if (typeof window !== 'undefined') {
+      const SpeechRecognition =
+        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        try {
+          const rec = new SpeechRecognition();
+          rec.continuous = false;
+          rec.interimResults = false;
+          rec.onresult = (e: any) => {
+            const transcript = e.results[0][0].transcript;
+            setIsListening(false);
+            if (transcript) {
+              handleVoiceQuery(transcript);
+            }
+          };
+          rec.onerror = () => setIsListening(false);
+          rec.onend = () => setIsListening(false);
+          rec.start();
+          recognitionRef.current = rec;
+          setIsListening(true);
+          setVoiceNotice('Listening for date query or voice command...');
+          return;
+        } catch (e) {
+          console.warn('Speech error', e);
+        }
+      }
+    }
+    setIsListening(true);
+    setVoiceNotice('Listening...');
+  };
+
   return (
     <View style={styles.container}>
-      {/* Top Controls Bar (Date Dropdown + Export Excel Button) */}
+      {/* Top Controls Bar (Date Dropdown + Voice Query Button + Export Excel Button) */}
       <View style={styles.controlsBar}>
         {/* Date Selector Dropdown */}
         <View style={styles.dateSelectorGroup}>
@@ -93,8 +208,17 @@ export const RecordsTableView: React.FC = () => {
           )}
         </View>
 
-        {/* Export Excel Button */}
-        <View style={styles.exportBtnGroup}>
+        {/* Action Buttons: Voice Query + Export Excel */}
+        <View style={styles.actionsGroup}>
+          <TouchableOpacity
+            style={[styles.voiceBtn, isListening && styles.voiceBtnActive]}
+            onPress={handleToggleVoice}
+            activeOpacity={0.85}
+          >
+            <Ionicons name={isListening ? 'radio' : 'mic'} size={16} color="#FFFFFF" />
+            <Text style={styles.voiceBtnText}>{isListening ? 'Listening...' : 'Voice Query'}</Text>
+          </TouchableOpacity>
+
           <TouchableOpacity
             style={styles.exportBtn}
             onPress={handleExport}
@@ -111,6 +235,42 @@ export const RecordsTableView: React.FC = () => {
             )}
           </TouchableOpacity>
         </View>
+      </View>
+
+      {/* Voice feedback toast */}
+      {voiceNotice ? (
+        <View style={styles.voiceToast}>
+          <Ionicons name="volume-medium" size={16} color="#0F766E" />
+          <Text style={styles.voiceToastText}>{voiceNotice}</Text>
+        </View>
+      ) : null}
+
+      {/* Quick Voice Intent Chips for Records Screen */}
+      <View style={styles.chipsRow}>
+        <TouchableOpacity
+          style={styles.chip}
+          onPress={() => handleVoiceQuery('November 27 records chupinchu')}
+        >
+          <Text style={styles.chipText}>November 27 records</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.chip}
+          onPress={() => handleVoiceQuery('yesterday records')}
+        >
+          <Text style={styles.chipText}>yesterday records</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.chip}
+          onPress={() => handleVoiceQuery('export excel')}
+        >
+          <Text style={styles.chipText}>export excel</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.chip}
+          onPress={() => handleVoiceQuery('open voice')}
+        >
+          <Text style={styles.chipText}>open voice</Text>
+        </TouchableOpacity>
       </View>
 
       {/* Export notification badge */}
@@ -269,6 +429,61 @@ const styles = StyleSheet.create({
   dateMenuTextActive: {
     fontWeight: '700',
     color: '#0F766E',
+  },
+  actionsGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  voiceBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0F766E',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 6,
+  },
+  voiceBtnActive: {
+    backgroundColor: '#DC2626',
+  },
+  voiceBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  voiceToast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1,
+    borderColor: '#99F6E4',
+    borderRadius: 8,
+    padding: 8,
+    gap: 6,
+  },
+  voiceToastText: {
+    fontSize: 12,
+    color: '#0F766E',
+    fontWeight: '600',
+  },
+  chipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    backgroundColor: '#F1F5F9',
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  chipText: {
+    fontSize: 12,
+    color: '#475569',
+    fontWeight: '500',
   },
   exportBtnGroup: {
     flexDirection: 'row',

@@ -303,11 +303,11 @@ export function useHashaStore() {
   };
 
   /**
-   * Returns list of unique working dates (newest first, always including today)
+   * Returns list of unique working dates (newest first, always including today and selected date)
    */
   const getAvailableDates = (): string[] => {
     const today = '2026-11-28';
-    const datesSet = new Set<string>([today]);
+    const datesSet = new Set<string>([today, globalSelectedDate]);
     globalRecords.forEach((r) => {
       if (r.date) datesSet.add(r.date);
     });
@@ -319,6 +319,13 @@ export function useHashaStore() {
    */
   const getFilteredRecords = (): PatientRecord[] => {
     return globalRecords.filter((r) => r.date === globalSelectedDate);
+  };
+
+  /**
+   * Returns patient records for a specific requested date
+   */
+  const getRecordsForDate = (date: string): PatientRecord[] => {
+    return globalRecords.filter((r) => r.date === date);
   };
 
   /**
@@ -441,6 +448,7 @@ export function useHashaStore() {
     setSelectedDate,
     getAvailableDates,
     getFilteredRecords,
+    getRecordsForDate,
     addRecord,
     compoundUpdateRecord,
     deleteRecord,

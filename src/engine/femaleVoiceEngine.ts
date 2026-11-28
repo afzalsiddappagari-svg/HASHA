@@ -277,3 +277,218 @@ export function speakFemaleMicGreeting(workerName: string, lastSpokenText: strin
   speakFemaleVoice(greeting, bcp47);
   return greeting;
 }
+
+/**
+ * Speaks polite female AI confirmation when navigating between screens hands-free
+ */
+export function speakNavigationConfirmation({
+  workerName,
+  targetTab,
+  spokenText,
+}: {
+  workerName: string;
+  targetTab: 'records' | 'voice';
+  spokenText: string;
+}): { replyText: string; detectedLang: string } {
+  const { lang, bcp47 } = detectSpokenLanguage(spokenText);
+  const cleanWorker = workerName.trim().split(/\s+/)[0] || 'Padma';
+
+  let replyText = '';
+
+  switch (lang) {
+    case 'Telugu':
+      replyText =
+        targetTab === 'records'
+          ? `${cleanWorker} గారు, మీ రికార్డులు తెరుస్తున్నాను.`
+          : `${cleanWorker} గారు, వాయిస్ స్క్రీన్‌కి వచ్చాము.`;
+      break;
+
+    case 'Hindi':
+      replyText =
+        targetTab === 'records'
+          ? `${cleanWorker} जी, आपके रिकॉर्ड्स खोल रही हूँ।`
+          : `${cleanWorker} जी, वॉयस स्क्रीन खोल रही हूँ।`;
+      break;
+
+    case 'Tamil':
+      replyText =
+        targetTab === 'records'
+          ? `${cleanWorker} அவர்கள், உங்கள் பதிவுகளைத் திறக்கிறேன்.`
+          : `${cleanWorker} அவர்கள், குரல் திரையைத் திறக்கிறேன்.`;
+      break;
+
+    case 'Kannada':
+      replyText =
+        targetTab === 'records'
+          ? `${cleanWorker} ಅವರೇ, ನಿಮ್ಮ ದಾಖಲೆಗಳನ್ನು ತೆರೆಯುತ್ತಿದ್ದೇನೆ.`
+          : `${cleanWorker} ಅವರೇ, ಧ್ವನಿ ಪರದೆಯನ್ನು ತೆರೆಯುತ್ತಿದ್ದೇನೆ.`;
+      break;
+
+    case 'Malayalam':
+      replyText =
+        targetTab === 'records'
+          ? `${cleanWorker} ചേച്ചി, റെക്കോർഡുകൾ തുറക്കുന്നു.`
+          : `${cleanWorker} ചേച്ചി, വോയ്‌സ് സ്‌ക്രീൻ തുറക്കുന്നു.`;
+      break;
+
+    case 'Bengali':
+      replyText =
+        targetTab === 'records'
+          ? `${cleanWorker} দিদি, আপনার রেকর্ড খুলছি।`
+          : `${cleanWorker} দিদি, ভয়েস স্ক্রিন খুলছি।`;
+      break;
+
+    case 'Marathi':
+      replyText =
+        targetTab === 'records'
+          ? `${cleanWorker} ताई, तुमचे रेकॉर्ड उघडत आहे.`
+          : `${cleanWorker} ताई, व्हॉइस स्क्रीन उघडत आहे.`;
+      break;
+
+    default: // English
+      replyText =
+        targetTab === 'records'
+          ? `Opening your records, ${cleanWorker} garu.`
+          : `Opening voice screen, ${cleanWorker} garu.`;
+      break;
+  }
+
+  speakFemaleVoice(replyText, bcp47);
+  return { replyText, detectedLang: lang };
+}
+
+/**
+ * Speaks polite female AI confirmation when querying past date records hands-free
+ */
+export function speakDateQueryConfirmation({
+  workerName,
+  date,
+  count,
+  spokenText,
+}: {
+  workerName: string;
+  date: string;
+  count: number;
+  spokenText: string;
+}): { replyText: string; detectedLang: string } {
+  const { lang, bcp47 } = detectSpokenLanguage(spokenText);
+  const cleanWorker = workerName.trim().split(/\s+/)[0] || 'Padma';
+
+  let replyText = '';
+
+  switch (lang) {
+    case 'Telugu':
+      replyText =
+        count > 0
+          ? `${cleanWorker} గారు, ${date} నాటికి ${count} రికార్డులు ఉన్నాయి. చూపిస్తున్నాను.`
+          : `${cleanWorker} గారు, ${date} తేదీకి ఎటువంటి రికార్డులు లేవు.`;
+      break;
+
+    case 'Hindi':
+      replyText =
+        count > 0
+          ? `${cleanWorker} जी, ${date} के ${count} रिकॉर्ड मिले हैं। दिखा रही हूँ।`
+          : `${cleanWorker} जी, ${date} की तारीख में कोई रिकॉर्ड नहीं मिले।`;
+      break;
+
+    case 'Tamil':
+      replyText =
+        count > 0
+          ? `${cleanWorker} அவர்கள், ${date} தேதிக்கான ${count} பதிவுகள் உள்ளன.`
+          : `${cleanWorker} அவர்கள், ${date} தேதிக்கு பதிவுகள் எதுவும் இல்லை.`;
+      break;
+
+    case 'Kannada':
+      replyText =
+        count > 0
+          ? `${cleanWorker} ಅವರೇ, ${date} ದಿನಾಂಕದ ${count} ದಾಖಲೆಗಳು ಇವೆ.`
+          : `${cleanWorker} ಅವರೇ, ${date} ದಿನಾಂಕದ ಯಾವುದೇ ದಾಖಲೆಗಳು ಇಲ್ಲ.`;
+      break;
+
+    case 'Malayalam':
+      replyText =
+        count > 0
+          ? `${cleanWorker} ചേച്ചി, ${date} തീയതിയിലെ ${count} റെക്കോർഡുകൾ ഉണ്ട്.`
+          : `${cleanWorker} ചേച്ചി, ${date} തീയതിയിൽ റെക്കോർഡുകൾ ഇല്ല.`;
+      break;
+
+    case 'Bengali':
+      replyText =
+        count > 0
+          ? `${cleanWorker} দিদি, ${date} তারিখের ${count}টি রেকর্ড পাওয়া গেছে।`
+          : `${cleanWorker} দিদি, ${date} তারিখে কোনো রেকর্ড নেই।`;
+      break;
+
+    case 'Marathi':
+      replyText =
+        count > 0
+          ? `${cleanWorker} ताई, ${date} तारखेचे ${count} रेकॉर्ड सापडले आहेत.`
+          : `${cleanWorker} ताई, ${date} तारखेचे कोणतेही रेकॉर्ड सापडले नाहीत.`;
+      break;
+
+    default: // English
+      replyText =
+        count > 0
+          ? `Found ${count} records for ${date}, ${cleanWorker} garu. Displaying them now.`
+          : `No records found for ${date}, ${cleanWorker} garu.`;
+      break;
+  }
+
+  speakFemaleVoice(replyText, bcp47);
+  return { replyText, detectedLang: lang };
+}
+
+/**
+ * Speaks polite female AI confirmation when triggering hands-free Excel export
+ */
+export function speakExportConfirmation({
+  workerName,
+  date,
+  spokenText,
+}: {
+  workerName: string;
+  date: string;
+  spokenText: string;
+}): { replyText: string; detectedLang: string } {
+  const { lang, bcp47 } = detectSpokenLanguage(spokenText);
+  const cleanWorker = workerName.trim().split(/\s+/)[0] || 'Padma';
+
+  let replyText = '';
+
+  switch (lang) {
+    case 'Telugu':
+      replyText = `${cleanWorker} గారు, ${date} నాటి ఎక్సెల్ ఫైల్ డౌన్‌లోడ్ చేశాను.`;
+      break;
+
+    case 'Hindi':
+      replyText = `${cleanWorker} जी, ${date} की एक्सेल फ़ाइल डाउनलोड कर दी गई है।`;
+      break;
+
+    case 'Tamil':
+      replyText = `${cleanWorker} அவர்கள், ${date} எக்செல் கோப்பு பதிவிறக்கம் செய்யப்பட்டது.`;
+      break;
+
+    case 'Kannada':
+      replyText = `${cleanWorker} ಅವರೇ, ${date} ಎಕ್ಸೆಲ್ ಫೈಲ್ ಡೌನ್‌ಲೋಡ್ ಆಗಿದೆ.`;
+      break;
+
+    case 'Malayalam':
+      replyText = `${cleanWorker} ചേച്ചി, ${date} എക്സെൽ ഫയൽ ഡൗൺലോഡ് ചെയ്തു.`;
+      break;
+
+    case 'Bengali':
+      replyText = `${cleanWorker} দিদি, ${date} তারিখের এক্সেল ফাইল ডাউনলোড করা হয়েছে।`;
+      break;
+
+    case 'Marathi':
+      replyText = `${cleanWorker} ताई, ${date} ची एक्सेल फाईल डाऊनलोड केली आहे.`;
+      break;
+
+    default: // English
+      replyText = `Exported Excel file for ${date}, ${cleanWorker} garu.`;
+      break;
+  }
+
+  speakFemaleVoice(replyText, bcp47);
+  return { replyText, detectedLang: lang };
+}
