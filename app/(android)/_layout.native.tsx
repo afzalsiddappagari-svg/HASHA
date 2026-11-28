@@ -1,5 +1,9 @@
+// Mobile (Android) Native Layout for HASHA
+// Top Bar: HASHA Logo (Top-Left) + Profile Badge & Logout (Top-Right)
+// Bottom Navigation Bar: 2 Clean Buttons Only (Voice & Records)
+
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,103 +12,82 @@ import { useHashaStore } from '../../src/store/useHashaStore';
 
 export default function AndroidTabsLayout() {
   const router = useRouter();
-  const {
-    worker,
-    respectfulWorkerName,
-    isLoggedIn,
-    logout,
-    visits,
-    highRiskCount,
-    speechMuted,
-    toggleSpeechMute,
-  } = useHashaStore();
+  const { registeredWorker, isLoggedIn, logout } = useHashaStore();
 
   const handleLogout = async () => {
     await logout();
     router.replace('/(android)/login');
   };
 
+  const workerName = registeredWorker?.fullName || 'Padma';
+  const workerId = registeredWorker?.uniqueId || 'ASHA-1042';
+
   return (
     <SafeAreaView style={styles.safeContainer} edges={['top', 'left', 'right']}>
-      {/* Top Clinical Header Bar for Android */}
-      <View style={styles.headerBar}>
-        <View style={styles.brandGroup}>
+      {/* Top App Bar */}
+      <View style={styles.topAppBar}>
+        {/* Top-Left Corner: HASHA custom SVG Logo + HASHA text only */}
+        <View style={styles.logoGroup}>
           <HashaLogo size={32} variant="horizontal" showTagline={false} />
         </View>
 
-        {isLoggedIn && worker && (
-          <View style={styles.workerBadgeGroup}>
-            {/* Speaker Toggle */}
+        {/* Top-Right Corner: Compact Profile Badge (Padma • ASHA-1042) + Logout */}
+        {isLoggedIn && (
+          <View style={styles.profileBadge}>
+            <Text style={styles.profileText} numberOfLines={1}>
+              {workerName} • {workerId}
+            </Text>
             <TouchableOpacity
-              onPress={toggleSpeechMute}
-              style={[styles.speakerBtn, speechMuted && styles.speakerBtnMuted]}
-              activeOpacity={0.7}
+              onPress={handleLogout}
+              style={styles.logoutBtn}
+              accessibilityLabel="Logout"
             >
-              <Ionicons
-                name={speechMuted ? 'volume-mute' : 'volume-high'}
-                size={16}
-                color={speechMuted ? '#94A3B8' : '#0F766E'}
-              />
-            </TouchableOpacity>
-
-            <View style={styles.badge}>
-              <Text style={styles.badgeText} numberOfLines={1}>
-                👩‍⚕️ {respectfulWorkerName} • {worker.ward}
-              </Text>
-            </View>
-
-            <TouchableOpacity onPress={handleLogout} style={styles.logoutBtn} activeOpacity={0.7}>
-              <Ionicons name="people-outline" size={17} color="#64748B" />
+              <Ionicons name="log-out-outline" size={16} color="#DC2626" />
             </TouchableOpacity>
           </View>
         )}
       </View>
 
-      {/* Native Bottom Tab Navigator */}
+      {/* Bottom Navigation Bar: 2 Clean Buttons Only (Voice & Records) */}
       <Tabs
         screenOptions={{
           headerShown: false,
-          tabBarStyle: styles.tabBar,
           tabBarActiveTintColor: '#0F766E',
-          tabBarInactiveTintColor: '#94A3B8',
-          tabBarLabelStyle: styles.tabLabel,
+          tabBarInactiveTintColor: '#64748B',
+          tabBarStyle: styles.bottomTabBar,
+          tabBarLabelStyle: styles.tabBarLabel,
         }}
       >
         <Tabs.Screen
           name="voice"
           options={{
-            title: 'Voice Studio',
+            title: 'Voice',
             tabBarIcon: ({ color, size }) => (
-              <Ionicons name="mic-circle" size={size + 2} color={color} />
+              <Ionicons name="mic" size={size} color={color} />
             ),
           }}
         />
         <Tabs.Screen
           name="register"
           options={{
-            title: 'Register',
-            tabBarBadge: visits.length > 0 ? visits.length : undefined,
-            tabBarBadgeStyle: { backgroundColor: '#0F766E', fontSize: 10 },
+            title: 'Records',
             tabBarIcon: ({ color, size }) => (
-              <Ionicons name="grid" size={size} color={color} />
+              <Ionicons name="document-text" size={size} color={color} />
             ),
+          }}
+        />
+        {/* Hidden login and export tab screens */}
+        <Tabs.Screen
+          name="login"
+          options={{
+            href: null,
+            tabBarStyle: { display: 'none' },
           }}
         />
         <Tabs.Screen
           name="export"
           options={{
-            title: 'Govt Excel',
-            tabBarBadge: highRiskCount > 0 ? `${highRiskCount} Alert` : undefined,
-            tabBarBadgeStyle: { backgroundColor: '#DC2626', fontSize: 9 },
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="download" size={size} color={color} />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="login"
-          options={{
-            href: null, // Hidden from bottom tabs
+            href: null,
           }}
         />
       </Tabs>
@@ -117,62 +100,49 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F8FAFC',
   },
-  headerBar: {
-    height: 54,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+  topAppBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
-  brandGroup: {
+  logoGroup: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-  workerBadgeGroup: {
+  profileBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-  },
-  speakerBtn: {
-    padding: 6,
-    borderRadius: 8,
-    backgroundColor: '#CCFBF1',
-  },
-  speakerBtnMuted: {
     backgroundColor: '#F1F5F9',
-  },
-  badge: {
-    backgroundColor: '#CCFBF1',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingVertical: 5,
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 14,
-    marginRight: 8,
-    maxWidth: 190,
+    gap: 8,
   },
-  badgeText: {
-    fontSize: 11,
+  profileText: {
+    fontSize: 12,
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#0F172A',
   },
   logoutBtn: {
-    padding: 6,
-    borderRadius: 8,
-    backgroundColor: '#F1F5F9',
+    padding: 2,
   },
-  tabBar: {
+  bottomTabBar: {
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
-    height: 64,
+    height: 60,
     paddingBottom: 8,
     paddingTop: 6,
   },
-  tabLabel: {
-    fontSize: 11,
+  tabBarLabel: {
+    fontSize: 12,
     fontWeight: '700',
-    marginTop: 2,
   },
 });

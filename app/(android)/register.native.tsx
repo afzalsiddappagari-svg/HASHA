@@ -1,15 +1,22 @@
+// Mobile Records Screen for HASHA
+// Displays RecordsTableView (Date Dropdown + SheetJS Excel Export + Clean Table)
+
 import React from 'react';
-import { View, ScrollView, StyleSheet } from 'react-native';
-import { EditableExcelGrid } from '../../src/components/EditableExcelGrid';
+import { ScrollView, StyleSheet } from 'react-native';
+import { Redirect } from 'expo-router';
+import { useHashaStore } from '../../src/store/useHashaStore';
+import { RecordsTableView } from '../../src/components/RecordsTableView';
 
 export default function AndroidRegisterScreen() {
+  const { isLoggedIn, isLoaded } = useHashaStore();
+
+  if (isLoaded && !isLoggedIn) {
+    return <Redirect href="/(android)/login" />;
+  }
+
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
-      <EditableExcelGrid />
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <RecordsTableView />
     </ScrollView>
   );
 }
@@ -20,7 +27,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   content: {
-    padding: 14,
+    padding: 16,
     paddingBottom: 40,
   },
 });

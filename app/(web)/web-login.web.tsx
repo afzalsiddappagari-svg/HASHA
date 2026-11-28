@@ -1,22 +1,27 @@
-import React, { useEffect } from 'react';
+// Web Login Screen for HASHA
+// Displays SingleWorkerAuthCard centered on clean clinical canvas
+
+import React from 'react';
 import { View, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
-import { AuthFormCard } from '../../src/components/AuthFormCard';
+import { useRouter, Redirect } from 'expo-router';
 import { useHashaStore } from '../../src/store/useHashaStore';
+import { SingleWorkerAuthCard } from '../../src/components/SingleWorkerAuthCard';
 
 export default function WebLoginScreen() {
   const router = useRouter();
-  const { isLoggedIn } = useHashaStore();
+  const { isLoggedIn, isLoaded } = useHashaStore();
 
-  useEffect(() => {
-    if (isLoggedIn) {
-      router.replace('/web-workspace');
-    }
-  }, [isLoggedIn]);
+  if (isLoaded && isLoggedIn) {
+    return <Redirect href="/web-workspace" />;
+  }
+
+  const handleSuccess = () => {
+    router.replace('/web-workspace');
+  };
 
   return (
     <View style={styles.container}>
-      <AuthFormCard onSuccess={() => router.replace('/web-workspace')} />
+      <SingleWorkerAuthCard onSuccess={handleSuccess} />
     </View>
   );
 }
@@ -24,9 +29,10 @@ export default function WebLoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    minHeight: '80vh' as any,
+    minHeight: '100vh' as any,
+    backgroundColor: '#F8FAFC',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 30,
+    padding: 20,
   },
 });

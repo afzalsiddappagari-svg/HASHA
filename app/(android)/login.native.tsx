@@ -1,25 +1,29 @@
+// Mobile Login Screen for HASHA
+// Displays SingleWorkerAuthCard centered on clean clinical canvas
+
 import React, { useEffect } from 'react';
-import { View, ScrollView, StyleSheet } from 'react-native';
+import { View, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
-import { AuthFormCard } from '../../src/components/AuthFormCard';
 import { useHashaStore } from '../../src/store/useHashaStore';
+import { SingleWorkerAuthCard } from '../../src/components/SingleWorkerAuthCard';
 
 export default function AndroidLoginScreen() {
   const router = useRouter();
-  const { isLoggedIn } = useHashaStore();
+  const { isLoggedIn, isLoaded } = useHashaStore();
 
   useEffect(() => {
-    if (isLoggedIn) {
+    if (isLoaded && isLoggedIn) {
       router.replace('/(android)/voice');
     }
-  }, [isLoggedIn]);
+  }, [isLoaded, isLoggedIn]);
+
+  const handleSuccess = () => {
+    router.replace('/(android)/voice');
+  };
 
   return (
-    <ScrollView
-      contentContainerStyle={styles.container}
-      keyboardShouldPersistTaps="handled"
-    >
-      <AuthFormCard onSuccess={() => router.replace('/(android)/voice')} />
+    <ScrollView contentContainerStyle={styles.container}>
+      <SingleWorkerAuthCard onSuccess={handleSuccess} />
     </ScrollView>
   );
 }

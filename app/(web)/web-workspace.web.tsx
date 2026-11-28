@@ -1,298 +1,206 @@
+// Web Workspace for HASHA
+// Fixed 240px Clinical Sidebar (Logo + 2 Nav Buttons + Profile/Logout) + Main Viewport
+
 import React from 'react';
-import { View, Text, StyleSheet, Dimensions } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { useRouter, Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useHashaStore } from '../../src/store/useHashaStore';
-import { VoiceCaptureCard } from '../../src/components/VoiceCaptureCard';
-import { EditableExcelGrid } from '../../src/components/EditableExcelGrid';
+import { HashaLogo } from '../../src/components/HashaLogo';
+import { VoiceStudioView } from '../../src/components/VoiceStudioView';
+import { RecordsTableView } from '../../src/components/RecordsTableView';
 
-export default function WebWorkspaceScreen() {
-  const { todayVisitsCount, highRiskCount, notification, setNotification } = useHashaStore();
+export default function WebWorkspace() {
+  const router = useRouter();
+  const { isLoggedIn, isLoaded, registeredWorker, activeTab, setActiveTab, logout } = useHashaStore();
+
+  if (isLoaded && !isLoggedIn) {
+    return <Redirect href="/web-login" />;
+  }
+
+  const handleLogout = async () => {
+    await logout();
+    router.replace('/web-login');
+  };
+
+  const workerName = registeredWorker?.fullName || 'Padma';
+  const workerId = registeredWorker?.uniqueId || 'ASHA-1042';
 
   return (
-    <View style={styles.workspaceWrapper}>
-      {/* Top Floating Notification Toast */}
-      {notification && (
-        <View
-          style={[
-            styles.toastBox,
-            notification.type === 'alert' && styles.toastBoxAlert,
-            notification.type === 'success' && styles.toastBoxSuccess,
-          ]}
-        >
-          <Ionicons
-            name={
-              notification.type === 'alert'
-                ? 'alert-circle'
-                : notification.type === 'success'
-                ? 'checkmark-circle'
-                : 'information-circle'
-            }
-            size={20}
-            color={
-              notification.type === 'alert'
-                ? '#DC2626'
-                : notification.type === 'success'
-                ? '#047857'
-                : '#0F766E'
-            }
-            style={{ marginRight: 8 }}
-          />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.toastTitle}>{notification.title}</Text>
-            <Text style={styles.toastMessage}>{notification.message}</Text>
-          </View>
-          <Text
-            style={styles.toastClose}
-            onPress={() => setNotification(null)}
+    <View style={styles.shell}>
+      {/* 240px Fixed Clinical Left Sidebar */}
+      <View style={styles.sidebar}>
+        {/* Top-Left: HASHA Logo + Text only (No ward/subtitle clutter) */}
+        <View style={styles.sidebarTop}>
+          <HashaLogo size={38} variant="horizontal" showTagline={false} />
+        </View>
+
+        {/* Middle Navigation: 2 Clean Buttons Only (Voice & Records) */}
+        <View style={styles.sidebarNav}>
+          <TouchableOpacity
+            style={[styles.navBtn, activeTab === 'voice' && styles.navBtnActive]}
+            onPress={() => setActiveTab('voice')}
+            activeOpacity={0.8}
           >
-            ✕
-          </Text>
-        </View>
-      )}
-
-      {/* Top Summary Strip (3 Compact KPI Cards) */}
-      <View style={styles.kpiStrip}>
-        {/* KPI 1 */}
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiIconWrapperTeal}>
-            <Ionicons name="home" size={20} color="#0F766E" />
-          </View>
-          <View>
-            <Text style={styles.kpiTitle}>Today's Home Visits</Text>
-            <View style={styles.kpiValueRow}>
-              <Text style={styles.kpiValueTeal}>{todayVisitsCount}</Text>
-              <Text style={styles.kpiUnit}>households recorded</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* KPI 2 */}
-        <View style={[styles.kpiCard, styles.kpiCardRed]}>
-          <View style={styles.kpiIconWrapperRed}>
-            <Ionicons name="warning" size={20} color="#DC2626" />
-          </View>
-          <View>
-            <Text style={styles.kpiTitleRed}>High-Risk Danger Flags</Text>
-            <View style={styles.kpiValueRow}>
-              <Text style={styles.kpiValueRed}>{highRiskCount}</Text>
-              <Text style={styles.kpiUnitRed}>ANC / Medical alerts</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* KPI 3 */}
-        <View style={styles.kpiCard}>
-          <View style={styles.kpiIconWrapperGreen}>
-            <Ionicons name="globe-outline" size={20} color="#047857" />
-          </View>
-          <View>
-            <Text style={styles.kpiTitle}>Output Standard</Text>
-            <View style={styles.kpiValueRow}>
-              <Text style={styles.kpiValueGreen}>Govt English (.xlsx)</Text>
-              <Text style={styles.kpiUnit}>Auto-Standardized</Text>
-            </View>
-          </View>
-        </View>
-      </View>
-
-      {/* Main Split Grid (Voice Studio Left | Excel Register Right) */}
-      <View style={styles.splitLayout}>
-        {/* Left Column: Hands-Free Voice Studio */}
-        <View style={styles.leftStudioColumn}>
-          <VoiceCaptureCard />
-        </View>
-
-        {/* Right Column: Editable Govt-Ready Excel Register */}
-        <View style={styles.rightRegisterColumn}>
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionTitleRow}>
-              <Ionicons name="grid" size={20} color="#0F766E" style={{ marginRight: 8 }} />
-              <Text style={styles.sectionTitle}>Editable Govt-Ready Field Register</Text>
-            </View>
-            <Text style={styles.sectionSubtitle}>
-              Live bi-directional synchronization with voice commands. Cells flash in yellow on voice update.
+            <Ionicons
+              name="mic"
+              size={20}
+              color={activeTab === 'voice' ? '#FFFFFF' : '#0F766E'}
+            />
+            <Text style={[styles.navBtnText, activeTab === 'voice' && styles.navBtnTextActive]}>
+              Voice
             </Text>
-          </View>
+          </TouchableOpacity>
 
-          <EditableExcelGrid />
+          <TouchableOpacity
+            style={[styles.navBtn, activeTab === 'records' && styles.navBtnActive]}
+            onPress={() => setActiveTab('records')}
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name="document-text"
+              size={20}
+              color={activeTab === 'records' ? '#FFFFFF' : '#0F766E'}
+            />
+            <Text style={[styles.navBtnText, activeTab === 'records' && styles.navBtnTextActive]}>
+              Records
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Bottom-Left: Compact Profile Card (Name • ID) + Logout Button */}
+        <View style={styles.sidebarBottom}>
+          <View style={styles.profileCard}>
+            <View style={styles.profileAvatar}>
+              <Ionicons name="person" size={16} color="#0F766E" />
+            </View>
+            <View style={styles.profileInfo}>
+              <Text style={styles.profileName} numberOfLines={1}>
+                {workerName}
+              </Text>
+              <Text style={styles.profileId} numberOfLines={1}>
+                {workerId}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.logoutBtn}
+              onPress={handleLogout}
+              accessibilityLabel="Logout"
+            >
+              <Ionicons name="log-out-outline" size={18} color="#DC2626" />
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
+
+      {/* Main Viewport Content Area */}
+      <ScrollView style={styles.mainContent} contentContainerStyle={styles.mainContainer}>
+        {activeTab === 'voice' ? <VoiceStudioView /> : <RecordsTableView />}
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  workspaceWrapper: {
-    width: '100%',
+  shell: {
+    flex: 1,
+    flexDirection: 'row',
+    height: '100vh' as any,
+    backgroundColor: '#F8FAFC',
+    overflow: 'hidden',
   },
-  toastBox: {
+  sidebar: {
+    width: 240,
+    backgroundColor: '#FFFFFF',
+    borderRightWidth: 1,
+    borderRightColor: '#E2E8F0',
+    flexDirection: 'column',
+    justifyContent: 'space-between',
+    paddingVertical: 20,
+    paddingHorizontal: 16,
+  },
+  sidebarTop: {
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  sidebarNav: {
+    flex: 1,
+    paddingTop: 24,
+    gap: 8,
+  },
+  navBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F0FDFA',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#99F6E4',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 16,
-    shadowColor: '#000',
+    borderColor: '#E2E8F0',
+  },
+  navBtnActive: {
+    backgroundColor: '#0F766E',
+    borderColor: '#0F766E',
+    shadowColor: '#0F766E',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.2,
     shadowRadius: 6,
   },
-  toastBoxAlert: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+  navBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#334155',
   },
-  toastBoxSuccess: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
+  navBtnTextActive: {
+    color: '#FFFFFF',
   },
-  toastTitle: {
+  sidebarBottom: {
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  profileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    padding: 10,
+    gap: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  profileAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#CCFBF1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileInfo: {
+    flex: 1,
+  },
+  profileName: {
     fontSize: 13,
     fontWeight: '700',
     color: '#0F172A',
   },
-  toastMessage: {
-    fontSize: 12,
-    color: '#334155',
-    marginTop: 1,
-  },
-  toastClose: {
-    fontSize: 16,
-    color: '#94A3B8',
-    padding: 6,
-    fontWeight: '700',
-    cursor: 'pointer' as any,
-  },
-  kpiStrip: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 16,
-    marginBottom: 20,
-  },
-  kpiCard: {
-    flex: 1,
-    minWidth: 260,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 16,
-    padding: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-  },
-  kpiCardRed: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
-  },
-  kpiIconWrapperTeal: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#CCFBF1',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-  },
-  kpiIconWrapperRed: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#FEE2E2',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-  },
-  kpiIconWrapperGreen: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#D1FAE5',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
-  },
-  kpiTitle: {
-    fontSize: 12,
-    fontWeight: '700',
+  profileId: {
+    fontSize: 11,
     color: '#64748B',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  kpiTitleRed: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#DC2626',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  kpiValueRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    marginTop: 2,
-  },
-  kpiValueTeal: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#0F766E',
-    marginRight: 6,
-  },
-  kpiValueRed: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#DC2626',
-    marginRight: 6,
-  },
-  kpiValueGreen: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#047857',
-    marginRight: 6,
-  },
-  kpiUnit: {
-    fontSize: 12,
-    color: '#64748B',
-    fontWeight: '500',
-  },
-  kpiUnitRed: {
-    fontSize: 12,
-    color: '#EF4444',
     fontWeight: '600',
   },
-  splitLayout: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 20,
-    alignItems: 'flex-start',
+  logoutBtn: {
+    padding: 6,
+    borderRadius: 6,
   },
-  leftStudioColumn: {
+  mainContent: {
     flex: 1,
-    minWidth: 360,
-    maxWidth: 480,
+    backgroundColor: '#F8FAFC',
   },
-  rightRegisterColumn: {
-    flex: 2,
-    minWidth: 480,
-  },
-  sectionHeader: {
-    marginBottom: 12,
-  },
-  sectionTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#0F172A',
-  },
-  sectionSubtitle: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
+  mainContainer: {
+    padding: 28,
   },
 });
