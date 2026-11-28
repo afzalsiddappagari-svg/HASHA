@@ -374,17 +374,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 8,
     marginBottom: 6,
   },
   headerTitleGroup: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 1,
   },
   cardTitle: {
     fontSize: 16,
     fontWeight: '700',
     color: '#0F172A',
     marginLeft: 8,
+    flexShrink: 1,
   },
   zeroDropdownBadge: {
     backgroundColor: '#CCFBF1',
