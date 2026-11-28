@@ -1,4 +1,4 @@
-import { HealthCategory, PriorityLevel, VisitRecord } from '../store/useHashaStore';
+import type { HealthCategory, PriorityLevel, VisitRecord } from '../store/useHashaStore';
 
 export interface ParsedVoiceResult {
   mode: 'ADD_VISIT' | 'EDIT_VISIT';
@@ -18,7 +18,7 @@ export interface ParsedVoiceResult {
   };
 }
 
-// Multilingual keywords dictionary for classification and translation
+// Pan-India Multilingual markers across North, South, East, and West India
 const TELUGU_MARKERS = [
   'inti', 'vayasu', 'garbhini', 'nelala', 'jwaram', 'kaallu', 'vaapu',
   'thalanoppi', 'mandulu', 'aashupathri', 'pilladu', 'papa', 'chupu',
@@ -33,45 +33,80 @@ const HINDI_MARKERS = [
   'pet dard', 'khansi', 'sardi', 'badlo', 'karo'
 ];
 
+const TAMIL_MARKERS = [
+  'veedu', 'vayas', 'vayassu', 'garpini', 'kaichal', 'veekkam', 'thalai vali',
+  'marundhu', 'maruthuvamanai', 'kuzhandhai', 'mayakkam', 'maatru', 'kuduthen'
+];
+
+const KANNADA_MARKERS = [
+  'mane', 'vayas', 'garbha', 'tingalu', 'jwara', 'oota', 'tala novu',
+  'aushadhi', 'magu', 'kallu tiruguvudu', 'kaluhisidhevu', 'tiddhu'
+];
+
+const BENGALI_MARKERS = [
+  'bari', 'boyosh', 'garbhavati', 'mash', 'jor', 'fola', 'matha byatha',
+  'oushodh', 'hashpatal', 'chotto baccha', 'matha ghora', 'poriborton'
+];
+
+const MARATHI_MARKERS = [
+  'kholi', 'vaya', 'gorbhavati', 'taap', 'sooj', 'doke dukhi', 'aushadh', 'davakhana', 'baal', 'badla'
+];
+
 /**
- * Automatically detects whether input is Telugu, Hindi, English, or Code-Switched.
+ * Automatically detects whether input is Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, or English.
  */
 export function detectLanguage(text: string): { lang: string; badge: string } {
   const lower = text.toLowerCase();
   
-  // Unicode script checks
-  const hasTeluguUnicode = /[\u0C00-\u0C7F]/.test(text);
-  const hasHindiUnicode = /[\u0900-\u097F]/.test(text);
-
-  let teluguScore = hasTeluguUnicode ? 3 : 0;
-  let hindiScore = hasHindiUnicode ? 3 : 0;
-
-  TELUGU_MARKERS.forEach((word) => {
-    if (lower.includes(word)) teluguScore += 1;
-  });
-
-  HINDI_MARKERS.forEach((word) => {
-    if (lower.includes(word)) hindiScore += 1;
-  });
-
-  if (teluguScore > 0 && hindiScore > 0) {
-    return {
-      lang: 'Telugu + Hindi + English',
-      badge: '🌐 Auto-Detected: Multilingual (Telugu/Hindi) → Standardized to Govt English',
-    };
+  // Unicode script checks for Indic languages
+  if (/[\u0C00-\u0C7F]/.test(text)) {
+    return { lang: 'Telugu', badge: '🌐 Auto-Detected: Telugu (తెలుగు) → Standardized to Govt English' };
+  }
+  if (/[\u0B80-\u0BFF]/.test(text)) {
+    return { lang: 'Tamil', badge: '🌐 Auto-Detected: Tamil (தமிழ்) → Standardized to Govt English' };
+  }
+  if (/[\u0C80-\u0CFF]/.test(text)) {
+    return { lang: 'Kannada', badge: '🌐 Auto-Detected: Kannada (ಕನ್ನಡ) → Standardized to Govt English' };
+  }
+  if (/[\u0980-\u09FF]/.test(text)) {
+    return { lang: 'Bengali / Assamese', badge: '🌐 Auto-Detected: Bengali (বাংলা) → Standardized to Govt English' };
+  }
+  if (/[\u0900-\u097F]/.test(text)) {
+    return { lang: 'Hindi / Marathi (Devanagari)', badge: '🌐 Auto-Detected: Hindi / Marathi (हिंदी) → Standardized to Govt English' };
   }
 
-  if (teluguScore > 0) {
-    return {
-      lang: 'Telugu + English',
-      badge: '🌐 Auto-Detected: Telugu + English → Standardized to Govt English',
-    };
-  }
+  let teluguScore = 0;
+  let hindiScore = 0;
+  let tamilScore = 0;
+  let kannadaScore = 0;
+  let bengaliScore = 0;
+  let marathiScore = 0;
 
-  if (hindiScore > 0) {
+  TELUGU_MARKERS.forEach((w) => { if (lower.includes(w)) teluguScore += 1; });
+  HINDI_MARKERS.forEach((w) => { if (lower.includes(w)) hindiScore += 1; });
+  TAMIL_MARKERS.forEach((w) => { if (lower.includes(w)) tamilScore += 1; });
+  KANNADA_MARKERS.forEach((w) => { if (lower.includes(w)) kannadaScore += 1; });
+  BENGALI_MARKERS.forEach((w) => { if (lower.includes(w)) bengaliScore += 1; });
+  MARATHI_MARKERS.forEach((w) => { if (lower.includes(w)) marathiScore += 1; });
+
+  const scores = [
+    { lang: 'Telugu', score: teluguScore, badge: '🌐 Auto-Detected: Telugu + English → Standardized to Govt English' },
+    { lang: 'Hindi', score: hindiScore, badge: '🌐 Auto-Detected: Hindi + English → Standardized to Govt English' },
+    { lang: 'Tamil', score: tamilScore, badge: '🌐 Auto-Detected: Tamil + English → Standardized to Govt English' },
+    { lang: 'Kannada', score: kannadaScore, badge: '🌐 Auto-Detected: Kannada + English → Standardized to Govt English' },
+    { lang: 'Bengali', score: bengaliScore, badge: '🌐 Auto-Detected: Bengali + English → Standardized to Govt English' },
+    { lang: 'Marathi', score: marathiScore, badge: '🌐 Auto-Detected: Marathi + English → Standardized to Govt English' },
+  ];
+
+  scores.sort((a, b) => b.score - a.score);
+
+  if (scores[0].score > 0) {
+    if (scores[0].lang === 'Telugu' && scores[1].lang === 'Hindi' && scores[1].score > 0) {
+      return { lang: 'Telugu + Hindi + English', badge: '🌐 Auto-Detected: Multilingual (Telugu/Hindi) → Standardized to Govt English' };
+    }
     return {
-      lang: 'Hindi + English',
-      badge: '🌐 Auto-Detected: Hindi + English → Standardized to Govt English',
+      lang: `${scores[0].lang} + English`,
+      badge: scores[0].badge,
     };
   }
 
@@ -91,6 +126,12 @@ export function isVoiceEditIntent(text: string): boolean {
     lower.startsWith('change') ||
     lower.startsWith('edit') ||
     lower.startsWith('modify') ||
+    lower.startsWith('correct') ||
+    lower.startsWith('fix') ||
+    lower.startsWith('marchu') ||
+    lower.startsWith('badlo') ||
+    lower.startsWith('maatru') ||
+    lower.startsWith('poriborton') ||
     lower.includes('update cheyandi') ||
     lower.includes('update karo') ||
     lower.includes('badal do') ||
@@ -202,18 +243,18 @@ function parseAddVisitIntent(transcript: string, lang: string, langBadge: string
   const lower = transcript.toLowerCase();
 
   // 1. House Number Extraction
-  // Examples: "House 19", "Inti number 31", "Ghar 42", "H.No 12"
+  // Examples: "House 19", "Inti number 31", "Ghar 42", "Veedu 12", "Bari 5", "Mane 14"
   let houseNo = 'Unassigned';
-  const houseMatch = transcript.match(/(?:house|inti|ghar|makaan|h\.?\s*no\.?|house\s*no\.?|inti\s*number)\s*(?:number\s*)?(\d+[\w-]*)/i);
+  const houseMatch = transcript.match(/(?:house|inti|ghar|veedu|bari|mane|kholi|makaan|h\.?\s*no\.?|house\s*no\.?|inti\s*number)\s*(?:number\s*)?(\d+[\w-]*)/i);
   if (houseMatch) {
     houseNo = `House ${houseMatch[1]}`;
   }
 
   // 2. Age Extraction
-  // Examples: "age 25", "vayasu 24", "umar 30", "25 years old", "vayasu 24 samvatsaralu"
+  // Examples: "age 25", "vayasu 24", "umar 30", "boyosh 28", "vayas 22"
   let age = '—';
-  const ageMatch = transcript.match(/(?:age|vayasu|umar|aayu)\s*(?:is\s*)?(\d+)/i) ||
-                   transcript.match(/(\d+)\s*(?:years?|years\s*old|yellu|saal|varsh)/i);
+  const ageMatch = transcript.match(/(?:age|vayasu|umar|aayu|boyosh|vayas|vayassu)\s*(?:is\s*)?(\d+)/i) ||
+                   transcript.match(/(\d+)\s*(?:years?|years\s*old|yellu|saal|varsh|bochor)/i);
   if (ageMatch) {
     age = ageMatch[1];
   }
@@ -255,17 +296,19 @@ function extractPatientName(transcript: string, houseNo: string): string {
   // Common patterns in visit notes:
   // "House 19, Sunita Devi, age 25..."
   // "Inti number 31, Anitha, vayasu 24..."
-  // "Sunita Devi, House 19..."
+  // "Veedu 14, Priya, vayas 26..."
+  // "Ghar 42, Ramesh Kumar, umar 58..."
   const clean = transcript
-    .replace(/(?:house|inti|ghar|makaan|h\.?\s*no\.?)\s*(?:number\s*)?\d+[\w-]*/i, '')
+    .replace(/(?:house|inti|ghar|veedu|bari|mane|kholi|makaan|h\.?\s*no\.?)\s*(?:number\s*)?\d+[\w-]*/i, '')
+    .replace(/^[^a-zA-Z0-9]+/, '')
     .trim();
 
-  // Check for text before "age", "vayasu", "umar", comma, or symptoms
-  const nameMatch = clean.match(/^([A-Za-z\s]+?)(?:,|\s+age|\s+vayasu|\s+umar|\s+is|\s+\d+\s+months|\s+\d+\s+nelala|\s+garbhini|\s+garbhvati|\s+feeling|\s+suffering|$)/i);
+  // Check for text before "age", "vayasu", "vayas", "umar", "boyosh", comma, or symptoms
+  const nameMatch = clean.match(/^([A-Za-z\s]+?)(?:,|\s+age|\s+vayasu|\s+vayas|\s+boyosh|\s+umar|\s+aayu|\s+vaya|\s+is|\s+\d+\s+months|\s+\d+\s+nelala|\s+garbhini|\s+garbhvati|\s+feeling|\s+suffering|$)/i);
   
   if (nameMatch && nameMatch[1]) {
     const candidate = nameMatch[1].replace(/^[,\s-]+|[,\s-]+$/g, '').trim();
-    if (candidate.length >= 2 && !/^(gave|referred|intlo|at|in|patient|the)$/i.test(candidate)) {
+    if (candidate.length >= 2 && !/^(gave|referred|intlo|at|in|patient|the|checkup|blood)$/i.test(candidate)) {
       // Capitalize proper name
       return candidate
         .split(/\s+/)

@@ -1,5 +1,3 @@
-import { Platform } from 'react-native';
-
 export type RegionalLangCode = 'te' | 'hi' | 'ta' | 'kn' | 'mr' | 'bn' | 'or' | 'en' | 'auto';
 
 export interface LanguageOption {
@@ -67,7 +65,7 @@ export function speakVoiceFeedback(text: string, preferredLang: RegionalLangCode
   const langConfig = REGIONAL_LANGUAGES.find((l) => l.code === preferredLang) || REGIONAL_LANGUAGES[0];
 
   try {
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel(); // Stop any pending speech
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = langConfig.bcp47;

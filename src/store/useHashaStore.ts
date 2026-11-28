@@ -51,6 +51,7 @@ const STORAGE_KEYS = {
   ACTIVE_WORKER: '@hasha_active_worker',
   WORKERS_INDEX: '@hasha_workers_index',
   SPEECH_MUTED: '@hasha_speech_muted',
+  profileKey: (ashaId: string) => `@hasha_profile_${ashaId.toUpperCase()}`,
   recordsKey: (ashaId: string) => `@hasha_records_${ashaId.toUpperCase()}`,
 };
 
@@ -319,6 +320,7 @@ export const useHashaStore = () => {
     // Set active worker and load her isolated records
     state.worker = newWorker;
     await storage.setItem(STORAGE_KEYS.ACTIVE_WORKER, JSON.stringify(newWorker));
+    await storage.setItem(STORAGE_KEYS.profileKey(cleanId), JSON.stringify(newWorker));
 
     const records = await loadWorkerRecords(cleanId);
     state.visits = records;
@@ -340,6 +342,7 @@ export const useHashaStore = () => {
     const updatedWorker = { ...targetWorker, lastActive: Date.now() };
     state.worker = updatedWorker;
     await storage.setItem(STORAGE_KEYS.ACTIVE_WORKER, JSON.stringify(updatedWorker));
+    await storage.setItem(STORAGE_KEYS.profileKey(targetWorker.ashaId), JSON.stringify(updatedWorker));
 
     // Update in workers list
     const updatedList = state.workersList.map((w) => (w.ashaId === targetWorker.ashaId ? updatedWorker : w));
@@ -375,6 +378,7 @@ export const useHashaStore = () => {
   const demoLogin = async () => {
     state.worker = DEMO_WORKER;
     await storage.setItem(STORAGE_KEYS.ACTIVE_WORKER, JSON.stringify(DEMO_WORKER));
+    await storage.setItem(STORAGE_KEYS.profileKey(DEMO_WORKER.ashaId), JSON.stringify(DEMO_WORKER));
 
     // Ensure demo worker in list
     if (!state.workersList.find((w) => w.ashaId === DEMO_WORKER.ashaId)) {
