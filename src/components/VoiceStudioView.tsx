@@ -1,5 +1,5 @@
 // Minimal Hands-Free Voice Studio View for HASHA
-// Polite AI Greeting on Mic Tap • Continuous Patient Entry • Compound Voice Editing
+// Strict Female AI Voice • Dynamic Same-Language Reply • Medical Teal Focus Border (No Orange)
 
 import React, { useState, useRef, useEffect } from 'react';
 import {
@@ -9,11 +9,15 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useHashaStore } from '../store/useHashaStore';
 import { parseVoiceInput } from '../engine/voiceParser';
-import { speakMicGreeting, speakCompoundEditConfirmation, speakVoiceFeedback } from '../engine/honorificSpeaker';
+import {
+  speakFemaleMicGreeting,
+  speakDynamicConfirmation,
+} from '../engine/femaleVoiceEngine';
 
 export const VoiceStudioView: React.FC = () => {
   const { registeredWorker, addRecord, compoundUpdateRecord, selectedDate } = useHashaStore();
@@ -23,11 +27,29 @@ export const VoiceStudioView: React.FC = () => {
   const [statusMessage, setStatusMessage] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isInputFocused, setIsInputFocused] = useState(false);
 
   const recognitionRef = useRef<any>(null);
 
   const workerName = registeredWorker?.fullName || 'Padma';
-  const workerLang = registeredWorker?.preferredLang || 'Telugu';
+
+  // Injects CSS on Web to eliminate any default orange focus outlines
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const styleId = 'hasha-teal-focus-reset';
+      if (!document.getElementById(styleId)) {
+        const style = document.createElement('style');
+        style.id = styleId;
+        style.textContent = `
+          input:focus, textarea:focus {
+            outline: none !important;
+            box-shadow: none !important;
+          }
+        `;
+        document.head.appendChild(style);
+      }
+    }
+  }, []);
 
   // Toggle Microphone
   const handleToggleMic = () => {
@@ -39,11 +61,10 @@ export const VoiceStudioView: React.FC = () => {
   };
 
   const startRecording = () => {
-    // 1. Immediately speak polite AI greeting
-    // e.g. "Namaskaram Padma garu, cheppandi"
-    speakMicGreeting(workerName, workerLang);
+    // 1. Immediately speak polite female AI greeting
+    speakFemaleMicGreeting(workerName, transcript);
 
-    // 2. Initialize browser SpeechRecognition if on Web
+    // 2. Browser SpeechRecognition if on Web
     if (typeof window !== 'undefined') {
       const SpeechRecognition =
         (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
@@ -53,7 +74,6 @@ export const VoiceStudioView: React.FC = () => {
           const recognition = new SpeechRecognition();
           recognition.continuous = true;
           recognition.interimResults = true;
-          recognition.lang = workerLang === 'Hindi' ? 'hi-IN' : workerLang === 'Telugu' ? 'te-IN' : 'en-IN';
 
           recognition.onresult = (event: any) => {
             let finalTranscript = '';
@@ -84,7 +104,6 @@ export const VoiceStudioView: React.FC = () => {
       }
     }
 
-    // Active indicator fallback
     setIsRecording(true);
     setStatusMessage('Listening...');
   };
@@ -104,7 +123,8 @@ export const VoiceStudioView: React.FC = () => {
     if (!transcript.trim()) return;
 
     setIsProcessing(true);
-    const result = parseVoiceInput(transcript);
+    const spokenUtterance = transcript;
+    const result = parseVoiceInput(spokenUtterance);
 
     if (result.mode === 'EDIT_VISIT') {
       // Compound Voice Edit (matches Patient Name + Mobile Number)
@@ -120,13 +140,15 @@ export const VoiceStudioView: React.FC = () => {
       );
 
       if (editResult.found && editResult.record) {
-        const confirmMsg = speakCompoundEditConfirmation(
+        // Speak dynamic female confirmation in the exact same language spoken
+        const { replyText } = speakDynamicConfirmation({
           workerName,
-          editResult.record.patientName,
-          result.summary,
-          workerLang
-        );
-        setStatusMessage(confirmMsg);
+          patientName: editResult.record.patientName,
+          isEdit: true,
+          fieldSummary: result.summary,
+          spokenText: spokenUtterance,
+        });
+        setStatusMessage(replyText);
         setIsSuccess(true);
       } else {
         const notFound = `Record for ${result.targetName || 'patient'} not found.`;
@@ -145,17 +167,22 @@ export const VoiceStudioView: React.FC = () => {
         date: selectedDate,
       });
 
-      const confirmText = `Saved ${result.record.patientName} (${result.record.priority}).`;
-      setStatusMessage(confirmText);
+      // Speak dynamic female confirmation in the exact same language spoken
+      const { replyText } = speakDynamicConfirmation({
+        workerName,
+        patientName: result.record.patientName,
+        isEdit: false,
+        spokenText: spokenUtterance,
+      });
+
+      setStatusMessage(replyText);
       setIsSuccess(true);
-      speakVoiceFeedback(confirmText, workerLang);
     }
 
     setIsProcessing(false);
     setTranscript('');
   };
 
-  // Demo chips to test in 1 click
   const handleDemoChip = (text: string) => {
     setTranscript(text);
   };
@@ -180,8 +207,13 @@ export const VoiceStudioView: React.FC = () => {
         </Text>
       </View>
 
-      {/* Transcript Input Box */}
-      <View style={styles.inputCard}>
+      {/* Transcript Input Box (Teal Focus Border, Zero Orange) */}
+      <View
+        style={[
+          styles.inputCard,
+          isInputFocused && styles.inputCardFocused,
+        ]}
+      >
         <TextInput
           style={styles.textInput}
           placeholder="Speak or type patient details / voice edit command..."
@@ -190,6 +222,8 @@ export const VoiceStudioView: React.FC = () => {
           numberOfLines={3}
           value={transcript}
           onChangeText={setTranscript}
+          onFocus={() => setIsInputFocused(true)}
+          onBlur={() => setIsInputFocused(false)}
         />
         <View style={styles.actionRow}>
           {transcript.trim().length > 0 && (
@@ -234,41 +268,38 @@ export const VoiceStudioView: React.FC = () => {
         </View>
       ) : null}
 
-      {/* Quick Testing Chips */}
-      <View style={styles.chipsSection}>
-        <Text style={styles.chipsHeading}>Quick Voice Demos:</Text>
-        <View style={styles.chipsRow}>
-          <TouchableOpacity
-            style={styles.chip}
-            onPress={() =>
-              handleDemoChip(
-                'ee perutho unna manishi Kavitha and ee mobile number 9876543210 row lo unna ammayi age 29 marchu'
-              )
-            }
-          >
-            <Text style={styles.chipText}>Compound Edit: Kavitha 9876543210 age 29</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.chip}
-            onPress={() =>
-              handleDemoChip(
-                'Anitha mobile 9876543210 age 24, 8 months pregnant, kaallu vaapu, referred to PHC'
-              )
-            }
-          >
-            <Text style={styles.chipText}>High Risk ANC: Anitha (Preeclampsia)</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.chip}
-            onPress={() =>
-              handleDemoChip(
-                'Sunita Devi mobile 9123456780 age 25, 6 months pregnant, mild weakness, IFA tablets given'
-              )
-            }
-          >
-            <Text style={styles.chipText}>Routine ANC: Sunita Devi</Text>
-          </TouchableOpacity>
-        </View>
+      {/* Clean Demo Chips (Zero "Quick Voice Demos:" text clutter) */}
+      <View style={styles.chipsRow}>
+        <TouchableOpacity
+          style={styles.chip}
+          onPress={() =>
+            handleDemoChip(
+              'ee perutho unna manishi Kavitha and ee mobile number 9876543210 row lo unna ammayi age 29 marchu'
+            )
+          }
+        >
+          <Text style={styles.chipText}>Kavitha 9876543210 age 29</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.chip}
+          onPress={() =>
+            handleDemoChip(
+              'Anitha mobile 9876543210 age 24, 8 months pregnant, kaallu vaapu, referred to PHC'
+            )
+          }
+        >
+          <Text style={styles.chipText}>Anitha 9876543210 (Preeclampsia)</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.chip}
+          onPress={() =>
+            handleDemoChip(
+              'Sunita Devi mobile 9123456780 age 25, 6 months pregnant, mild weakness, IFA tablets given'
+            )
+          }
+        >
+          <Text style={styles.chipText}>Sunita Devi 9123456780 (ANC)</Text>
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -279,11 +310,11 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 720,
     alignSelf: 'center',
-    gap: 20,
+    gap: 16,
   },
   micZone: {
     alignItems: 'center',
-    marginVertical: 16,
+    marginVertical: 12,
   },
   micBtn: {
     width: 96,
@@ -312,12 +343,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#CBD5E1',
     padding: 16,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 10,
+  },
+  inputCardFocused: {
+    borderColor: '#0F766E', // Crisp Medical Teal focus outline
+    borderWidth: 1.5,
   },
   textInput: {
     fontSize: 15,
@@ -390,19 +425,11 @@ const styles = StyleSheet.create({
   statusTextAlert: {
     color: '#DC2626',
   },
-  chipsSection: {
-    marginTop: 8,
-  },
-  chipsHeading: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#64748B',
-    marginBottom: 8,
-  },
   chipsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+    marginTop: 4,
   },
   chip: {
     backgroundColor: '#F1F5F9',

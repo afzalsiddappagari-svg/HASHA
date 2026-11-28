@@ -1,7 +1,7 @@
 // Single-Worker Device-Locked Authentication Card for HASHA
-// Zero Clutter • 4 Fields for Account Creation • 1 Field for Returning Login
+// 3 Clean Fields (No Language Dropdown) • Medical Teal (#0F766E) Focus Ring (Zero Orange Outline)
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,34 +9,52 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useHashaStore } from '../store/useHashaStore';
 import { HashaLogo } from './HashaLogo';
-import { ALL_INDIAN_LANGUAGES } from '../engine/honorificSpeaker';
 
 interface SingleWorkerAuthCardProps {
   onSuccess: () => void;
 }
 
 export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSuccess }) => {
-  const { isRegistered, registeredWorker, registerWorker, loginWithId } = useHashaStore();
+  const { isRegistered, registeredWorker, registerWorker, loginWithId, resetDeviceRegistration } = useHashaStore();
 
-  // Create Account State (4 Fields)
+  // Create Account State (3 Clean Fields Only)
   const [fullName, setFullName] = useState('');
-  const [preferredLang, setPreferredLang] = useState('Telugu');
   const [uniqueId, setUniqueId] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
 
   // Returning Login State (1 Field)
   const [enteredId, setEnteredId] = useState('');
 
-  // UI state
-  const [showLangPicker, setShowLangPicker] = useState(false);
+  // Focus tracking for Teal outline (Zero Orange)
+  const [focusedField, setFocusedField] = useState<string | null>(null);
+
   const [errorMsg, setErrorMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // 1. Handle Create Account (Only shown on fresh device)
+  // Injects CSS on Web to strip any default browser orange/amber focus rings
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const styleId = 'hasha-teal-focus-reset';
+      if (!document.getElementById(styleId)) {
+        const style = document.createElement('style');
+        style.id = styleId;
+        style.textContent = `
+          input:focus, textarea:focus {
+            outline: none !important;
+            box-shadow: none !important;
+          }
+        `;
+        document.head.appendChild(style);
+      }
+    }
+  }, []);
+
+  // 1. Handle Create Account (Only 3 Fields)
   const handleCreateAccount = async () => {
     setErrorMsg('');
     if (!fullName.trim()) {
@@ -55,7 +73,7 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
     setIsSubmitting(true);
     const success = await registerWorker({
       fullName,
-      preferredLang,
+      preferredLang: 'Telugu',
       uniqueId,
       mobileNumber,
     });
@@ -87,15 +105,12 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
     }
   };
 
-  // Quick Demo Prefill for evaluators
   const handlePrefillDemo = () => {
     setFullName('Padma');
-    setPreferredLang('Telugu');
     setUniqueId('ASHA-1042');
     setMobileNumber('9876543210');
   };
 
-  // Quick Prefill ID on Login
   const handlePrefillId = () => {
     if (registeredWorker) {
       setEnteredId(registeredWorker.uniqueId);
@@ -104,12 +119,11 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
 
   return (
     <View style={styles.card}>
-      {/* Centered HASHA Logo (Clean, No Taglines) */}
+      {/* Centered HASHA Logo (Clean, No Subtitles) */}
       <View style={styles.logoRow}>
         <HashaLogo size={52} variant="vertical" showTagline={false} />
       </View>
 
-      {/* Screen Title */}
       <Text style={styles.cardTitle}>
         {isRegistered ? 'Worker Login' : 'Create Account'}
       </Text>
@@ -122,11 +136,16 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
       ) : null}
 
       {!isRegistered ? (
-        /* FIRST-TIME OPEN: Create Account Screen (4 Clean Fields) */
+        /* FIRST-TIME OPEN: Create Account Screen (3 Clean Fields Only) */
         <View style={styles.formContainer}>
           {/* Field 1: Full Name */}
           <Text style={styles.fieldLabel}>Full Name</Text>
-          <View style={styles.inputBox}>
+          <View
+            style={[
+              styles.inputBox,
+              focusedField === 'name' && styles.inputBoxFocused,
+            ]}
+          >
             <Ionicons name="person-outline" size={18} color="#0F766E" />
             <TextInput
               style={styles.input}
@@ -134,60 +153,19 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
               placeholderTextColor="#94A3B8"
               value={fullName}
               onChangeText={setFullName}
+              onFocus={() => setFocusedField('name')}
+              onBlur={() => setFocusedField(null)}
             />
           </View>
 
-          {/* Field 2: Preferred Language Dropdown (22 Languages + English) */}
-          <Text style={styles.fieldLabel}>Preferred Language</Text>
-          <TouchableOpacity
-            style={styles.dropdownBtn}
-            onPress={() => setShowLangPicker(!showLangPicker)}
-            activeOpacity={0.8}
-          >
-            <View style={styles.dropdownLeft}>
-              <Ionicons name="language-outline" size={18} color="#0F766E" />
-              <Text style={styles.dropdownValue}>{preferredLang}</Text>
-            </View>
-            <Ionicons
-              name={showLangPicker ? 'chevron-up' : 'chevron-down'}
-              size={18}
-              color="#64748B"
-            />
-          </TouchableOpacity>
-
-          {showLangPicker && (
-            <View style={styles.langListContainer}>
-              {ALL_INDIAN_LANGUAGES.map((lang) => (
-                <TouchableOpacity
-                  key={lang.code}
-                  style={[
-                    styles.langItem,
-                    preferredLang === lang.label && styles.langItemActive,
-                  ]}
-                  onPress={() => {
-                    setPreferredLang(lang.label);
-                    setShowLangPicker(false);
-                  }}
-                >
-                  <Text
-                    style={[
-                      styles.langItemText,
-                      preferredLang === lang.label && styles.langItemTextActive,
-                    ]}
-                  >
-                    {lang.label} ({lang.nativeLabel})
-                  </Text>
-                  {preferredLang === lang.label && (
-                    <Ionicons name="checkmark" size={16} color="#0F766E" />
-                  )}
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
-
-          {/* Field 3: Unique ID */}
+          {/* Field 2: Unique ID */}
           <Text style={styles.fieldLabel}>Unique ID</Text>
-          <View style={styles.inputBox}>
+          <View
+            style={[
+              styles.inputBox,
+              focusedField === 'uid' && styles.inputBoxFocused,
+            ]}
+          >
             <Ionicons name="card-outline" size={18} color="#0F766E" />
             <TextInput
               style={styles.input}
@@ -196,12 +174,19 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
               autoCapitalize="characters"
               value={uniqueId}
               onChangeText={setUniqueId}
+              onFocus={() => setFocusedField('uid')}
+              onBlur={() => setFocusedField(null)}
             />
           </View>
 
-          {/* Field 4: Mobile Number */}
+          {/* Field 3: Mobile Number */}
           <Text style={styles.fieldLabel}>Mobile Number</Text>
-          <View style={styles.inputBox}>
+          <View
+            style={[
+              styles.inputBox,
+              focusedField === 'mobile' && styles.inputBoxFocused,
+            ]}
+          >
             <Ionicons name="call-outline" size={18} color="#0F766E" />
             <TextInput
               style={styles.input}
@@ -211,6 +196,8 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
               maxLength={10}
               value={mobileNumber}
               onChangeText={setMobileNumber}
+              onFocus={() => setFocusedField('mobile')}
+              onBlur={() => setFocusedField(null)}
             />
           </View>
 
@@ -228,7 +215,6 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
             )}
           </TouchableOpacity>
 
-          {/* Instant Demo Fill Helper */}
           <TouchableOpacity
             style={styles.helperBtn}
             onPress={handlePrefillDemo}
@@ -241,7 +227,12 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
         /* RETURNING VISIT: 1 Input Field Only (Unique ID) */
         <View style={styles.formContainer}>
           <Text style={styles.fieldLabel}>Unique ID</Text>
-          <View style={styles.inputBox}>
+          <View
+            style={[
+              styles.inputBox,
+              focusedField === 'enteredId' && styles.inputBoxFocused,
+            ]}
+          >
             <Ionicons name="key-outline" size={18} color="#0F766E" />
             <TextInput
               style={styles.input}
@@ -250,6 +241,8 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
               autoCapitalize="characters"
               value={enteredId}
               onChangeText={setEnteredId}
+              onFocus={() => setFocusedField('enteredId')}
+              onBlur={() => setFocusedField(null)}
               onSubmitEditing={handleLogin}
             />
           </View>
@@ -267,7 +260,6 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
             )}
           </TouchableOpacity>
 
-          {/* Quick Prefill ID Helper */}
           <TouchableOpacity
             style={styles.helperBtn}
             onPress={handlePrefillId}
@@ -275,6 +267,16 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
           >
             <Text style={styles.helperText}>
               Fill ID ({registeredWorker?.uniqueId || 'ASHA-1042'})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.helperBtn, { marginTop: 8 }]}
+            onPress={resetDeviceRegistration}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.helperText, { color: '#64748B' }]}>
+              Reset Device (Switch to Create Account)
             </Text>
           </TouchableOpacity>
         </View>
@@ -346,61 +348,15 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 8,
   },
+  inputBoxFocused: {
+    borderColor: '#0F766E', // Crisp Medical Teal focus outline
+    borderWidth: 1.5,
+    backgroundColor: '#FFFFFF',
+  },
   input: {
     flex: 1,
     fontSize: 14,
     color: '#0F172A',
-  },
-  dropdownBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 46,
-    marginBottom: 8,
-  },
-  dropdownLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  dropdownValue: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#0F172A',
-  },
-  langListContainer: {
-    maxHeight: 180,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-    borderRadius: 10,
-    marginBottom: 8,
-    overflow: 'scroll' as any,
-  },
-  langItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  langItemActive: {
-    backgroundColor: '#F0FDFA',
-  },
-  langItemText: {
-    fontSize: 13,
-    color: '#334155',
-  },
-  langItemTextActive: {
-    fontWeight: '700',
-    color: '#0F766E',
   },
   primaryBtn: {
     backgroundColor: '#0F766E',

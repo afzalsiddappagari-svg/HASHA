@@ -1,5 +1,5 @@
-// Compound Pan-India Voice & Structuring Engine for HASHA
-// Zero Secret Keys Required • Handles Name + Mobile Compound Editing & Multilingual Dictation
+// Flexible, Natural Compound Voice Parser for HASHA
+// Detects natural voice edits across all Indian languages without rigid templates
 
 export interface ParsedVoiceResult {
   mode: 'ADD_VISIT' | 'EDIT_VISIT';
@@ -17,40 +17,39 @@ export interface ParsedVoiceResult {
 }
 
 /**
- * Checks if input is an Edit/Update instruction
+ * Checks if the utterance is an edit/update command
  */
 export function isVoiceEditIntent(text: string): boolean {
   const lower = text.toLowerCase();
-  return (
-    lower.startsWith('update') ||
-    lower.startsWith('change') ||
-    lower.startsWith('edit') ||
-    lower.startsWith('modify') ||
-    lower.startsWith('correct') ||
-    lower.startsWith('marchu') ||
-    lower.startsWith('badlo') ||
-    lower.includes('marchandi') ||
-    lower.includes('badal do') ||
-    lower.includes('update karo') ||
+
+  // Explicit edit words across English and Indic languages
+  if (
+    /\b(update|change|edit|modify|correct|fix|set|marchu|marchandi|badlo|badal|maatru|poriborton|tiddhu|cheyyi|kar do|karo)\b/i.test(lower) ||
     lower.includes('age marchu') ||
-    lower.includes('age badlo') ||
-    lower.includes('row lo unna') ||
-    lower.includes('ee perutho unna') ||
+    lower.includes('age cheyyi') ||
+    lower.includes('change to') ||
+    lower.includes('lo unna') ||
     lower.includes('perutho unna')
-  );
+  ) {
+    return true;
+  }
+
+  // Implicit edit: mentions a 10-digit number AND column name like "age 29" or "symptoms"
+  const hasMobile = /\b[6-9]\d{9}\b/.test(text) || /\b\d{10}\b/.test(text);
+  const hasColumn = /\b(age|symptoms|action|priority|vayasu|umar)\b/i.test(lower);
+
+  return hasMobile && hasColumn;
 }
 
 /**
- * Extracts a 10-digit Indian mobile number from text
+ * Extracts a 10-digit Indian mobile number
  */
 export function extractMobileNumber(text: string): string {
-  // Matches patterns like "9876543210", "mobile 9876543210", "phone 98765 43210"
   const cleanDigits = text.replace(/[^0-9]/g, ' ');
   const matches = cleanDigits.match(/\b([6-9]\d{9})\b/);
   if (matches && matches[1]) {
     return matches[1];
   }
-  // Fallback match for any continuous 10 digits
   const fallback = text.match(/\b(\d{10})\b/);
   if (fallback && fallback[1]) {
     return fallback[1];
@@ -59,71 +58,67 @@ export function extractMobileNumber(text: string): string {
 }
 
 /**
- * Extracts patient age
+ * Extracts age
  */
 export function extractAge(text: string): string {
   const match =
-    text.match(/(?:age|vayasu|vayas|umar|boyosh|aayu|vayassu)\s*(?:is|to|lo)?\s*(\d+)/i) ||
+    text.match(/(?:age|vayasu|vayas|umar|boyosh|aayu|vayassu)\s*(?:is|to|lo|change to)?\s*(\d+)/i) ||
     text.match(/(\d+)\s*(?:years?|yellu|saal|varsh|bochor)/i);
   return match && match[1] ? match[1] : '—';
 }
 
 /**
- * Extracts compound edit target name and mobile number
- * e.g. "ee perutho unna manishi Kavitha and ee mobile number 9876543210 row lo unna ammayi age 29 marchu"
- * e.g. "Update Kavitha mobile 9876543210 age to 29"
+ * Parses flexible compound voice edits (e.g. "Kavitha 9876543210 age change to 29")
  */
 function parseCompoundEdit(transcript: string): ParsedVoiceResult {
   const mobile = extractMobileNumber(transcript);
   const age = extractAge(transcript);
 
-  // Extract target patient name
-  let targetName = '';
-
-  // Pattern A: "ee perutho unna manishi [Name]" or "perutho unna [Name]"
-  const patternA = transcript.match(/(?:perutho\s+unna\s+(?:manishi\s+)?)([A-Za-z\s]+?)(?:\s+and|\s+ee|\s+mobile|\s+phone|\s+row|,|$)/i);
-  if (patternA && patternA[1]) {
-    targetName = patternA[1].trim();
+  // Extract patient name: strip mobile number, edit keywords, and column keywords
+  let stripped = transcript;
+  if (mobile !== '—') {
+    stripped = stripped.replace(new RegExp(`\\b${mobile}\\b`, 'g'), ' ');
   }
 
-  // Pattern B: "Update [Name] mobile..." or "Change [Name]..."
-  if (!targetName) {
-    const patternB = transcript.match(/(?:update|change|edit|badlo|modify)\s+([A-Za-z\s]+?)(?:\s+mobile|\s+phone|\s+and|\s+age|\s+number|,|$)/i);
-    if (patternB && patternB[1]) {
-      targetName = patternB[1].trim();
+  // Remove common filler & syntax words
+  const cleanTokens = stripped
+    .replace(/(?:update|change|edit|modify|correct|fix|set|marchu|marchandi|badlo|badal|maatru|poriborton|cheyyi|kar do|karo)/gi, ' ')
+    .replace(/(?:ee|perutho|unna|manishi|ammayi|row|lo|mobile|phone|number|ph|is|to|and)/gi, ' ')
+    .replace(/(?:age|vayasu|vayas|umar|boyosh|symptoms|action|referral|priority)/gi, ' ')
+    .replace(/\b\d+\b/g, ' ') // remove numbers
+    .replace(/[^a-zA-Z\s]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length >= 2);
+
+  let targetName = 'Beneficiary';
+  if (cleanTokens.length > 0) {
+    // First valid word is the patient name
+    targetName = cleanTokens[0].charAt(0).toUpperCase() + cleanTokens[0].slice(1).toLowerCase();
+    if (cleanTokens.length > 1 && cleanTokens[1].length >= 2 && !/^(fever|headache|pain|cough)$/i.test(cleanTokens[1])) {
+      targetName += ' ' + cleanTokens[1].charAt(0).toUpperCase() + cleanTokens[1].slice(1).toLowerCase();
     }
   }
 
-  // Pattern C: "[Name] phone number [Mobile]..."
-  if (!targetName) {
-    const patternC = transcript.match(/^([A-Za-z\s]+?)(?:\s+phone|\s+mobile|\s+number|\s+age|,)/i);
-    if (patternC && patternC[1]) {
-      const candidate = patternC[1].replace(/^[,\s-]+|[,\s-]+$/g, '').trim();
-      if (!/^(update|change|edit|badlo|ee)$/i.test(candidate)) {
-        targetName = candidate;
-      }
-    }
+  // Extract symptoms if mentioned in edit
+  let symptoms = '';
+  if (/\b(symptom|symptoms|fever|headache|vaapu|pain|cough|jwaram|bukhar)\b/i.test(transcript)) {
+    symptoms = standardizeSymptoms(transcript);
   }
 
-  // Capitalize target name
-  if (targetName) {
-    targetName = targetName
-      .split(/\s+/)
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-      .join(' ');
-  } else {
-    targetName = 'Beneficiary';
+  // Extract action if mentioned in edit
+  let action = '';
+  if (/\b(action|refer|phc|hospital|tablets|ifa|paracetamol)\b/i.test(transcript)) {
+    action = standardizeAction(transcript);
   }
 
-  const symptoms = standardizeSymptoms(transcript);
-  const action = standardizeAction(transcript);
   const priority = assessRiskPriority(transcript, symptoms);
 
   return {
     mode: 'EDIT_VISIT',
     targetName,
     targetMobile: mobile !== '—' ? mobile : undefined,
-    summary: age !== '—' ? `age to ${age}` : 'record details',
+    summary: age !== '—' ? `age to ${age}` : symptoms ? 'symptoms' : 'details',
     record: {
       patientName: targetName,
       mobileNumber: mobile,
@@ -136,7 +131,7 @@ function parseCompoundEdit(transcript: string): ParsedVoiceResult {
 }
 
 /**
- * Extracts new patient visit
+ * Parses new patient entry
  */
 function parseAddVisit(transcript: string): ParsedVoiceResult {
   const mobile = extractMobileNumber(transcript);
@@ -161,10 +156,9 @@ function parseAddVisit(transcript: string): ParsedVoiceResult {
 }
 
 /**
- * Extracts patient name for new record
+ * Extracts patient name for new visits
  */
 function extractPatientName(transcript: string): string {
-  // Strip out phone numbers and common prefixes
   const clean = transcript
     .replace(/\b[6-9]\d{9}\b/g, '')
     .replace(/(?:mobile|phone|number|ph)\s*(?:is|number)?/gi, '')
@@ -305,7 +299,6 @@ export function standardizeAction(text: string): string {
 export function assessRiskPriority(text: string, symptoms: string): 'HIGH RISK' | 'ROUTINE' {
   const lower = (text + ' ' + symptoms).toLowerCase();
 
-  // High-Risk Maternal & Emergency Danger Flags
   if (
     lower.includes('edema') ||
     lower.includes('vaapu') ||

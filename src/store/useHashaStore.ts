@@ -7,9 +7,9 @@ import { formatRespectfulName, speakMicGreeting, speakCompoundEditConfirmation }
 
 export interface AshaWorker {
   fullName: string;
-  preferredLang: string;
   uniqueId: string;
   mobileNumber: string;
+  preferredLang?: string;
   createdAt: string;
 }
 
@@ -210,9 +210,9 @@ export function useHashaStore() {
    */
   const registerWorker = async (data: {
     fullName: string;
-    preferredLang: string;
     uniqueId: string;
     mobileNumber: string;
+    preferredLang?: string;
   }): Promise<boolean> => {
     try {
       const cleanId = data.uniqueId.trim().toUpperCase();
@@ -270,6 +270,18 @@ export function useHashaStore() {
    */
   const logout = async () => {
     globalIsLoggedIn = false;
+    await storage.removeItem(STORAGE_KEYS.CURRENT_SESSION);
+    notify();
+  };
+
+  /**
+   * Resets device registration (returns device to 3-field Create Account screen)
+   */
+  const resetDeviceRegistration = async () => {
+    globalRegisteredWorker = null;
+    globalIsLoggedIn = false;
+    globalRecords = [...SEED_PATIENT_RECORDS];
+    await storage.removeItem(STORAGE_KEYS.REGISTERED_WORKER);
     await storage.removeItem(STORAGE_KEYS.CURRENT_SESSION);
     notify();
   };
@@ -424,6 +436,7 @@ export function useHashaStore() {
     registerWorker,
     loginWithId,
     logout,
+    resetDeviceRegistration,
     setActiveTab,
     setSelectedDate,
     getAvailableDates,
