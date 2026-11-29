@@ -11,7 +11,7 @@ export default function WebIndexScreen() {
     return (
       <View style={styles.container}>
         <HashaLogo size={64} variant="vertical" showTagline={true} />
-        <ActivityIndicator size="large" color="#0F766E" style={{ marginTop: 24 }} />
+        <ActivityIndicator size="large" color="#D84B78" style={{ marginTop: 24 }} />
       </View>
     );
   }
@@ -23,7 +23,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     minHeight: '100vh' as any,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFF8FA',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,

@@ -54,6 +54,13 @@ export function getLanguageOption(langIdentifier: string): LanguageOption {
 }
 
 /**
+ * Returns regional greeting word (e.g. "Namaskaram" for te, "Namaste" for hi)
+ */
+export function getRegionalGreeting(langIdentifier: string = 'te'): string {
+  return getLanguageOption(langIdentifier).greeting;
+}
+
+/**
  * Formats helper's name with their regional respectful honorific
  * (e.g. "Padma" -> "Padma garu" in Telugu, "Padma ji" in Hindi)
  */

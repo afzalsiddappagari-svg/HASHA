@@ -20,7 +20,7 @@ export const HashaLogo: React.FC<HashaLogoProps> = ({
 
   return (
     <View style={[styles.container, isVertical && styles.verticalContainer]}>
-      {/* Deep Medical Teal Emblem Container */}
+      {/* Warm Rose Berry Emblem Container */}
       <View
         style={[
           styles.emblemContainer,
@@ -33,22 +33,22 @@ export const HashaLogo: React.FC<HashaLogoProps> = ({
       >
         <Svg width={size} height={size} viewBox="0 0 100 100" fill="none">
           <Defs>
-            <LinearGradient id="tealGrad" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
-              <Stop stopColor="#0F766E" />
-              <Stop offset="1" stopColor="#115E59" />
+            <LinearGradient id="roseGrad" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+              <Stop stopColor="#D84B78" />
+              <Stop offset="1" stopColor="#BE3863" />
             </LinearGradient>
           </Defs>
 
           {/* Background Rounded Shield */}
-          <Rect width="100" height="100" rx="28" fill="url(#tealGrad)" />
+          <Rect width="100" height="100" rx="28" fill="url(#roseGrad)" />
 
           {/* Stethoscope & Heart Caring Curve embracing the center */}
           <Path
             d="M 50,82 C 22,62 16,42 25,28 C 32,17 44,20 50,30 C 56,20 68,17 75,28 C 84,42 78,62 50,82 Z"
             fill="none"
-            stroke="#5EEAD4"
+            stroke="#FDECF1"
             strokeWidth="3.5"
-            strokeOpacity="0.45"
+            strokeOpacity="0.55"
             strokeLinecap="round"
           />
 
@@ -95,7 +95,7 @@ export const HashaLogo: React.FC<HashaLogoProps> = ({
           />
 
           {/* Small Cross / Pulse Dot */}
-          <Circle cx="50" cy="20" r="3" fill="#FDE047" />
+          <Circle cx="50" cy="20" r="3" fill="#FFFFFF" />
         </Svg>
       </View>
 
@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
   },
   emblemContainer: {
     overflow: 'hidden',
-    shadowColor: '#0F766E',
+    shadowColor: '#D84B78',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.25,
     shadowRadius: 8,
@@ -153,19 +153,19 @@ const styles = StyleSheet.create({
   titleHa: {
     fontSize: 24,
     fontWeight: '800',
-    color: '#0F172A',
+    color: '#2D1B22',
     letterSpacing: -0.5,
   },
   titleSha: {
     fontSize: 24,
     fontWeight: '800',
-    color: '#0F766E',
+    color: '#D84B78',
     letterSpacing: -0.5,
   },
   subtitle: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#64748B',
+    color: '#7A5C67',
     marginTop: 1,
     letterSpacing: 0.1,
   },

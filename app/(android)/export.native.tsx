@@ -16,7 +16,7 @@ export default function AndroidExportScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFF8FA',
   },
   content: {
     padding: 16,

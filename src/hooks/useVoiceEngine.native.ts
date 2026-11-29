@@ -1,6 +1,7 @@
-// Android Native Hands-Free Voice Engine Hook for HASHA
-// 100% Untouchable UI • Auto-Start on App Launch • RECORD_AUDIO Permission • Root-Level Persistence
-// Noise Gate (confidence >= 0.65, min 2 alphabetic chars) • Hard Mic Abort (recognition.abort()) • Warm Startup Greeting
+// Android Native Voice Engine Hook for HASHA
+// Manual Start & Stop Button Control • Never Auto-Stops on Speech Pauses
+// Accumulates All Finalized Transcript Chunks into fullTranscriptBuffer
+// Stops & Processes Utterance Strictly on User Tap 2 (Tap to Stop)
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Platform, PermissionsAndroid } from 'react-native';
@@ -10,7 +11,8 @@ import {
   ConversationalResponse,
 } from '../engine/conversationalResponder';
 import { exportRecordsToExcel } from '../engine/excelExporter';
-import { speakStartupGreeting } from '../engine/femaleVoiceEngine';
+import { runLlmVoiceAgent, isLlmAgentConfigured } from '../engine/llmVoiceAgent';
+import { speakFemaleVoice } from '../engine/femaleVoiceEngine';
 
 export interface UseVoiceEngineReturn {
   isListening: boolean;
@@ -44,19 +46,21 @@ export function useVoiceEngine(options?: {
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [liveTranscript, setLiveTranscript] = useState('');
-  const [statusMessage, setStatusMessage] = useState('Listening...');
+  const [statusMessage, setStatusMessage] = useState('Tap to Speak');
   const [lastReply, setLastReply] = useState('');
   const [lastResponse, setLastResponse] = useState<ConversationalResponse | null>(null);
   const [pendingTwoStepIntent, setPendingTwoStepIntent] = useState<string | null>(null);
 
   const isSpeakingRef = useRef(false);
   const recognitionRef = useRef<any>(null);
-  const hasSpokenStartupRef = useRef(false);
+  const manualRecordingActiveRef = useRef(false);
+  const fullTranscriptBufferRef = useRef('');
   const helperName = registeredHelper?.fullName || 'Padma';
 
   isSpeakingRef.current = isSpeaking;
 
   const hardAbortRecognition = useCallback(() => {
+    manualRecordingActiveRef.current = false;
     setIsListening(false);
     if (recognitionRef.current) {
       try {
@@ -66,44 +70,149 @@ export function useVoiceEngine(options?: {
     }
   }, []);
 
-  // Process completed voice utterance
+  // Process completed voice utterance reading fresh store state (no stale closures)
   const processDirectSpeech = useCallback(
     async (transcriptText: string): Promise<ConversationalResponse> => {
       // Hard abort microphone BEFORE TTS starts
       hardAbortRecognition();
+      setIsListening(false);
       setIsSpeaking(true);
       isSpeakingRef.current = true;
+      setStatusMessage('Speaking...');
 
+      // Read fresh store state via useHashaStore.getState()
+      const freshStore = useHashaStore.getState();
+      const freshHelper = freshStore.registeredHelper;
+      const freshHelperName = freshHelper?.fullName || 'Padma';
+      const freshRecords = freshStore.records;
+      const freshDate = freshStore.selectedDate;
+
+      // 1. Primary: Real LLM Structured Voice Agent (FreeLLMAPI Multi-Model Router)
+      if (isLlmAgentConfigured()) {
+        try {
+          const llmRes = await runLlmVoiceAgent({
+            transcript: transcriptText,
+            registeredHelper: freshHelper,
+            records: freshRecords,
+            selectedDate: freshDate,
+          });
+
+          if (llmRes) {
+            // Execute LLM Intent
+            switch (llmRes.intent) {
+              case 'UPSERT_RECORD': {
+                if (llmRes.recordData) {
+                  await freshStore.saveOrUpdateRecord({
+                    id: llmRes.matchedRecordId,
+                    patientName: llmRes.recordData.patientName || undefined,
+                    mobileNumber: llmRes.recordData.mobileNumber || undefined,
+                    age: llmRes.recordData.age || undefined,
+                    symptoms: llmRes.recordData.symptoms || undefined,
+                    action: llmRes.recordData.actionReferral || undefined,
+                    priority: llmRes.recordData.priority || 'ROUTINE',
+                    date: freshDate,
+                  });
+                }
+                break;
+              }
+              case 'NAVIGATE_RECORDS': {
+                freshStore.setActiveTab('records');
+                options?.onNavigateTab?.('records');
+                break;
+              }
+              case 'NAVIGATE_VOICE': {
+                freshStore.setActiveTab('voice');
+                options?.onNavigateTab?.('voice');
+                break;
+              }
+              case 'QUERY_DATE': {
+                if (llmRes.targetDate) {
+                  freshStore.setActiveTab('records');
+                  freshStore.setSelectedDate(llmRes.targetDate);
+                  options?.onNavigateTab?.('records');
+                }
+                break;
+              }
+              case 'EXPORT_EXCEL': {
+                exportRecordsToExcel({
+                  records: freshStore.records,
+                  helperName: freshHelperName,
+                  uniqueId: freshHelper?.uniqueId || 'ASHA-1042',
+                  selectedDate: freshDate,
+                });
+                break;
+              }
+              case 'CHAT':
+              default:
+                break;
+            }
+
+            // Speak natural female response in the exact language the Helper spoke
+            speakFemaleVoice(llmRes.spokenReply, llmRes.replyLanguageBcp47, {
+              onStart: () => {
+                setIsSpeaking(true);
+                isSpeakingRef.current = true;
+                hardAbortRecognition();
+              },
+              onDone: () => {
+                setIsSpeaking(false);
+                isSpeakingRef.current = false;
+                setStatusMessage('Tap to Speak');
+              },
+            });
+
+            const respObj: ConversationalResponse = {
+              intent: llmRes.intent === 'UPSERT_RECORD' ? 'RECORD_SAVED' : 'GREETING',
+              replyText: llmRes.spokenReply,
+              detectedLang: llmRes.replyLanguageBcp47,
+              bcp47: llmRes.replyLanguageBcp47,
+              patientName: llmRes.recordData?.patientName || undefined,
+            };
+
+            setLastResponse(respObj);
+            setLastReply(llmRes.spokenReply);
+            setPendingTwoStepIntent(null);
+            return respObj;
+          }
+        } catch (llmErr) {
+          console.warn('FreeLLMAPI agent error, falling back to local engine:', llmErr);
+        }
+      }
+
+      // 2. Deterministic Fallback: Local Conversational Responder Engine
       const resp = await handleConversationalTurn({
         rawTranscript: transcriptText,
-        isLoggedIn,
-        helperName,
-        registeredHelper,
-        records,
-        selectedDate,
+        isLoggedIn: freshStore.isLoggedIn,
+        helperName: freshHelperName,
+        registeredHelper: freshHelper,
+        records: freshRecords,
+        selectedDate: freshDate,
         pendingTwoStepIntent,
         onNavigateTab: (tab) => {
-          setActiveTab(tab);
+          freshStore.setActiveTab(tab);
           options?.onNavigateTab?.(tab);
         },
-        onSetDate: (d) => setSelectedDate(d),
+        onSetDate: (d) => freshStore.setSelectedDate(d),
         onAddRecord: async (rec) => {
-          await addRecord(rec);
+          await freshStore.addRecord(rec);
           return true;
         },
         onCompoundUpdate: async (p) => {
-          return await compoundUpdateRecord(p.patientName || '', p.mobileNumber || '', p.updates);
+          return await freshStore.compoundUpdateRecord(p.patientName || '', p.mobileNumber || '', p.updates);
+        },
+        onSaveOrUpdateRecord: async (p) => {
+          return await freshStore.saveOrUpdateRecord(p);
         },
         onExportExcel: () => {
           exportRecordsToExcel({
-            records,
-            helperName,
-            uniqueId: registeredHelper?.uniqueId || 'ASHA-1042',
-            selectedDate,
+            records: freshStore.records,
+            helperName: freshHelperName,
+            uniqueId: freshHelper?.uniqueId || 'ASHA-1042',
+            selectedDate: freshDate,
           });
         },
         onRegisterHelper: async (p) => {
-          return await registerHelper(p);
+          return await freshStore.registerHelper(p);
         },
         onSpeechStart: () => {
           setIsSpeaking(true);
@@ -111,12 +220,10 @@ export function useVoiceEngine(options?: {
           hardAbortRecognition();
         },
         onSpeechDone: () => {
-          // Resume listening 500ms after AI finishes speaking to prevent feedback loop
-          setTimeout(() => {
-            setIsSpeaking(false);
-            isSpeakingRef.current = false;
-            startNativeRecognition();
-          }, 500);
+          // Reset state after AI finishes speaking
+          setIsSpeaking(false);
+          isSpeakingRef.current = false;
+          setStatusMessage('Tap to Speak');
         },
       });
 
@@ -131,10 +238,10 @@ export function useVoiceEngine(options?: {
 
       return resp;
     },
-    [isLoggedIn, helperName, registeredHelper, records, selectedDate, pendingTwoStepIntent, hardAbortRecognition]
+    [pendingTwoStepIntent, hardAbortRecognition, options]
   );
 
-  const startNativeRecognition = useCallback(async () => {
+  const startListening = useCallback(async () => {
     if (isSpeakingRef.current) return;
 
     // Check / Request Android Audio Record Permission
@@ -148,7 +255,7 @@ export function useVoiceEngine(options?: {
             PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
             {
               title: 'Microphone Permission',
-              message: 'HASHA uses continuous voice for untouchable hands-free logging.',
+              message: 'HASHA uses microphone access for voice logging.',
               buttonPositive: 'Allow',
             }
           );
@@ -162,119 +269,145 @@ export function useVoiceEngine(options?: {
       }
     }
 
+    manualRecordingActiveRef.current = true;
+    fullTranscriptBufferRef.current = '';
+    setLiveTranscript('');
     setIsListening(true);
-    setStatusMessage('Listening...');
+    setStatusMessage('Listening... Tap to Stop');
 
-    // If Web Speech API is present in hybrid runtime
-    if (typeof window !== 'undefined') {
-      const SpeechRecognition =
-        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-      if (SpeechRecognition) {
-        try {
-          const rec = new SpeechRecognition();
-          rec.continuous = true;
-          rec.interimResults = true;
-          rec.lang = registeredHelper?.primaryLang || 'en-IN';
+    const spawnNativeRecognition = () => {
+      if (!manualRecordingActiveRef.current || isSpeakingRef.current) return;
 
-          rec.onstart = () => {
-            setIsListening(true);
-            setStatusMessage('Listening...');
-          };
-
-          rec.onspeechstart = () => {
-            if (!isSpeakingRef.current) {
-              setStatusMessage('Listening...');
+      if (typeof window !== 'undefined') {
+        const SpeechRecognition =
+          (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+        if (SpeechRecognition) {
+          try {
+            if (recognitionRef.current) {
+              try { recognitionRef.current.abort(); } catch {}
+              recognitionRef.current = null;
             }
-          };
 
-          rec.onresult = (e: any) => {
-            if (isSpeakingRef.current) return;
-            let interim = '';
-            let finalStr = '';
+            const rec = new SpeechRecognition();
+            rec.continuous = true;
+            rec.interimResults = true;
+            const currentHelper = useHashaStore.getState().registeredHelper;
+            rec.lang = currentHelper?.primaryLang || currentHelper?.preferredLang || 'te-IN';
 
-            for (let i = e.resultIndex; i < e.results.length; ++i) {
-              const res = e.results[i];
-              if (res.isFinal) {
-                const confidence = res[0]?.confidence;
-                if (confidence !== undefined && confidence > 0 && confidence < 0.65) {
-                  continue;
-                }
-                finalStr += res[0]?.transcript || '';
-              } else {
-                interim += res[0]?.transcript || '';
+            rec.onstart = () => {
+              if (manualRecordingActiveRef.current) {
+                setIsListening(true);
+                setStatusMessage('Listening... Tap to Stop');
               }
-            }
+            };
 
-            const current = finalStr || interim;
-            if (current) setLiveTranscript(current);
+            rec.onspeechstart = () => {
+              if (manualRecordingActiveRef.current) {
+                setStatusMessage('Listening... Tap to Stop');
+              }
+            };
 
-            const cleanFinal = finalStr.trim();
-            const hasHumanSpeech = /[a-zA-Z\u0C00-\u0C7F\u0900-\u097F\u0B80-\u0BFF\u0C80-\u0CFF]{2,}/.test(cleanFinal);
+            rec.onresult = (e: any) => {
+              if (isSpeakingRef.current || !manualRecordingActiveRef.current) return;
+              let interim = '';
+              let newFinal = '';
 
-            if (cleanFinal && hasHumanSpeech) {
-              processDirectSpeech(cleanFinal);
-              setLiveTranscript('');
-            }
-          };
+              for (let i = e.resultIndex; i < e.results.length; ++i) {
+                const res = e.results[i];
+                if (res.isFinal) {
+                  const text = res[0]?.transcript?.trim();
+                  if (text) {
+                    newFinal += text + ' ';
+                  }
+                } else {
+                  interim += res[0]?.transcript || '';
+                }
+              }
 
-          rec.onend = () => {
-            if (!isSpeakingRef.current) {
-              try { rec.start(); } catch {}
-            }
-          };
+              if (newFinal) {
+                fullTranscriptBufferRef.current = (
+                  fullTranscriptBufferRef.current +
+                  ' ' +
+                  newFinal
+                ).trim();
+              }
 
-          rec.start();
-          recognitionRef.current = rec;
-          return;
+              const current = (fullTranscriptBufferRef.current + ' ' + interim).trim();
+              if (current) setLiveTranscript(current);
+            };
+
+            rec.onerror = () => {
+              // Ignore temporary silence errors, continue recording
+            };
+
+            rec.onend = () => {
+              // Survive Speech Pauses / Gaps:
+              if (manualRecordingActiveRef.current && !isSpeakingRef.current) {
+                setTimeout(() => {
+                  if (manualRecordingActiveRef.current && !isSpeakingRef.current) {
+                    spawnNativeRecognition();
+                  }
+                }, 60);
+              } else {
+                setIsListening(false);
+              }
+            };
+
+            rec.start();
+            recognitionRef.current = rec;
+          } catch {}
+        }
+      }
+    };
+
+    spawnNativeRecognition();
+  }, [registeredHelper]);
+
+  const stopListening = useCallback(() => {
+    manualRecordingActiveRef.current = false;
+    setIsListening(false);
+    setStatusMessage('Tap to Speak');
+
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        try {
+          recognitionRef.current.abort();
         } catch {}
       }
+      recognitionRef.current = null;
     }
-  }, [registeredHelper, processDirectSpeech]);
 
-  // Request permission and start continuous listening immediately on mount
+    const completeUtterance = fullTranscriptBufferRef.current.trim();
+    fullTranscriptBufferRef.current = '';
+
+    if (
+      completeUtterance &&
+      /[a-zA-Z\u0C00-\u0C7F\u0900-\u097F\u0B80-\u0BFF\u0C80-\u0CFF]{2,}/.test(completeUtterance)
+    ) {
+      setLiveTranscript(completeUtterance);
+      processDirectSpeech(completeUtterance);
+    }
+  }, [processDirectSpeech]);
+
+  // Clean cleanup on unmount
   useEffect(() => {
-    if (isLoggedIn && registeredHelper?.fullName && !hasSpokenStartupRef.current) {
-      hasSpokenStartupRef.current = true;
-      const lang = registeredHelper.preferredLang || 'Telugu';
-      const bcp = registeredHelper.primaryLang || 'te-IN';
-
-      hardAbortRecognition();
-      setIsSpeaking(true);
-      isSpeakingRef.current = true;
-
-      speakStartupGreeting(registeredHelper.fullName, lang, bcp, {
-        onStart: () => {
-          setIsSpeaking(true);
-          isSpeakingRef.current = true;
-          hardAbortRecognition();
-        },
-        onDone: () => {
-          setTimeout(() => {
-            setIsSpeaking(false);
-            isSpeakingRef.current = false;
-            startNativeRecognition();
-          }, 500);
-        },
-      });
-    } else {
-      startNativeRecognition();
-    }
-
     return () => {
       hardAbortRecognition();
     };
-  }, [isLoggedIn, registeredHelper, hardAbortRecognition, startNativeRecognition]);
+  }, [hardAbortRecognition]);
 
   return {
     isListening,
     isSpeaking,
-    needsGestureWake: false, // Android native does not require browser gesture wake
+    needsGestureWake: false,
     liveTranscript,
     statusMessage: isSpeaking ? 'Speaking...' : statusMessage,
     lastReply,
     lastResponse,
-    startListening: startNativeRecognition,
-    stopListening: hardAbortRecognition,
+    startListening,
+    stopListening,
     handleWakeTap: () => {},
     processDirectSpeech,
   };

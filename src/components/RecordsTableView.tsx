@@ -179,12 +179,12 @@ export const RecordsTableView: React.FC = () => {
             onPress={() => setShowDatePicker(!showDatePicker)}
             activeOpacity={0.8}
           >
-            <Ionicons name="calendar-outline" size={16} color="#0F766E" />
+            <Ionicons name="calendar-outline" size={16} color="#D84B78" />
             <Text style={styles.dateDropdownText}>{selectedDate}</Text>
             <Ionicons
               name={showDatePicker ? 'chevron-up' : 'chevron-down'}
               size={14}
-              color="#64748B"
+              color="#7A5C67"
             />
           </TouchableOpacity>
 
@@ -202,7 +202,7 @@ export const RecordsTableView: React.FC = () => {
                   <Text style={[styles.dateMenuText, d === selectedDate && styles.dateMenuTextActive]}>
                     {d}
                   </Text>
-                  {d === selectedDate && <Ionicons name="checkmark" size={14} color="#0F766E" />}
+                  {d === selectedDate && <Ionicons name="checkmark" size={14} color="#D84B78" />}
                 </TouchableOpacity>
               ))}
             </View>
@@ -241,7 +241,7 @@ export const RecordsTableView: React.FC = () => {
       {/* Voice feedback toast */}
       {voiceNotice ? (
         <View style={styles.voiceToast}>
-          <Ionicons name="volume-medium" size={16} color="#0F766E" />
+          <Ionicons name="volume-medium" size={16} color="#D84B78" />
           <Text style={styles.voiceToastText}>{voiceNotice}</Text>
         </View>
       ) : null}
@@ -277,7 +277,7 @@ export const RecordsTableView: React.FC = () => {
       {/* Export notification badge */}
       {exportNotice ? (
         <View style={styles.exportToast}>
-          <Ionicons name="checkmark-circle" size={16} color="#047857" />
+          <Ionicons name="checkmark-circle" size={16} color="#15803D" />
           <Text style={styles.exportToastText}>{exportNotice}</Text>
         </View>
       ) : null}
@@ -301,7 +301,7 @@ export const RecordsTableView: React.FC = () => {
             {/* Table Rows */}
             {records.length === 0 ? (
               <View style={styles.emptyState}>
-                <Ionicons name="folder-open-outline" size={32} color="#94A3B8" />
+                <Ionicons name="folder-open-outline" size={32} color="#7A5C67" />
                 <Text style={styles.emptyText}>No patient visits recorded for {selectedDate}</Text>
               </View>
             ) : (
@@ -318,18 +318,18 @@ export const RecordsTableView: React.FC = () => {
                       isRecentlyUpdated && styles.tableRowFlashed,
                     ]}
                   >
-                    <Text style={[styles.td, { width: 44, color: '#64748B' }]}>{index + 1}</Text>
-                    <Text style={[styles.td, { width: 140, fontWeight: '700', color: '#0F172A' }]}>
+                    <Text style={[styles.td, { width: 44, color: '#7A5C67' }]}>{index + 1}</Text>
+                    <Text style={[styles.td, { width: 140, fontWeight: '700', color: '#2D1B22' }]}>
                       {rec.patientName}
                     </Text>
-                    <Text style={[styles.td, { width: 120, color: '#334155' }]}>
+                    <Text style={[styles.td, { width: 120, color: '#2D1B22' }]}>
                       {rec.mobileNumber || '—'}
                     </Text>
-                    <Text style={[styles.td, { width: 64, color: '#334155' }]}>{rec.age}</Text>
-                    <Text style={[styles.td, { width: 260, color: '#334155' }]} numberOfLines={2}>
+                    <Text style={[styles.td, { width: 64, color: '#2D1B22' }]}>{rec.age}</Text>
+                    <Text style={[styles.td, { width: 260, color: '#2D1B22' }]} numberOfLines={2}>
                       {rec.symptoms}
                     </Text>
-                    <Text style={[styles.td, { width: 260, color: '#334155' }]} numberOfLines={2}>
+                    <Text style={[styles.td, { width: 260, color: '#2D1B22' }]} numberOfLines={2}>
                       {rec.action}
                     </Text>
                     <View style={{ width: 110, justifyContent: 'center' }}>
@@ -343,7 +343,7 @@ export const RecordsTableView: React.FC = () => {
                       style={{ width: 44, alignItems: 'center', justifyContent: 'center' }}
                       onPress={() => deleteRecord(rec.id)}
                     >
-                      <Ionicons name="trash-outline" size={16} color="#94A3B8" />
+                      <Ionicons name="trash-outline" size={16} color="#7A5C67" />
                     </TouchableOpacity>
                   </View>
                 );
@@ -378,14 +378,14 @@ const styles = StyleSheet.create({
   controlLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#475569',
+    color: '#7A5C67',
   },
   dateDropdownBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: '#F3DCE3',
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 7,
@@ -394,7 +394,7 @@ const styles = StyleSheet.create({
   dateDropdownText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#2D1B22',
   },
   datesDropdownMenu: {
     position: 'absolute',
@@ -402,11 +402,11 @@ const styles = StyleSheet.create({
     left: 80,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#F3DCE3',
     borderRadius: 8,
     paddingVertical: 4,
     minWidth: 140,
-    shadowColor: '#0F172A',
+    shadowColor: '#2D1B22',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 10,
@@ -421,15 +421,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   dateMenuItemActive: {
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FDECF1',
   },
   dateMenuText: {
     fontSize: 13,
-    color: '#334155',
+    color: '#7A5C67',
   },
   dateMenuTextActive: {
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#D84B78',
   },
   actionsGroup: {
     flexDirection: 'row',
@@ -439,14 +439,14 @@ const styles = StyleSheet.create({
   voiceBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0F766E',
+    backgroundColor: '#D84B78',
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
     gap: 6,
   },
   voiceBtnActive: {
-    backgroundColor: '#DC2626',
+    backgroundColor: '#BE123C',
   },
   voiceBtnText: {
     color: '#FFFFFF',
@@ -456,16 +456,16 @@ const styles = StyleSheet.create({
   voiceToast: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FDECF1',
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: '#F3DCE3',
     borderRadius: 8,
     padding: 8,
     gap: 6,
   },
   voiceToastText: {
     fontSize: 12,
-    color: '#0F766E',
+    color: '#D84B78',
     fontWeight: '600',
   },
   chipsRow: {
@@ -474,16 +474,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chip: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#FFF8FA',
     borderRadius: 20,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#F3DCE3',
   },
   chipText: {
     fontSize: 12,
-    color: '#475569',
+    color: '#7A5C67',
     fontWeight: '500',
   },
   exportBtnGroup: {
@@ -491,7 +491,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   exportBtn: {
-    backgroundColor: '#047857',
+    backgroundColor: '#D84B78',
     borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -518,16 +518,16 @@ const styles = StyleSheet.create({
   },
   exportToastText: {
     fontSize: 12,
-    color: '#047857',
+    color: '#15803D',
     fontWeight: '600',
   },
   tableCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#F3DCE3',
     overflow: 'hidden',
-    shadowColor: '#0F172A',
+    shadowColor: '#2D1B22',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 10,
@@ -538,34 +538,35 @@ const styles = StyleSheet.create({
   tableHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FDECF1',
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: '#F3DCE3',
     paddingVertical: 10,
     paddingHorizontal: 12,
   },
   th: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#64748B',
+    color: '#7A5C67',
     paddingHorizontal: 6,
   },
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: '#F3DCE3',
     paddingVertical: 10,
     paddingHorizontal: 12,
   },
   tableRowAlt: {
-    backgroundColor: '#FAFCFE',
+    backgroundColor: '#FFF8FA',
   },
   tableRowFlashed: {
-    backgroundColor: '#FEF08A', // Warm yellow highlight on voice edit
+    backgroundColor: '#FDECF1',
   },
   td: {
     fontSize: 13,
+    color: '#2D1B22',
     paddingHorizontal: 6,
   },
   badge: {
@@ -575,9 +576,9 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   badgeRisk: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: '#FFE4E6',
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: '#FECDD3',
   },
   badgeRoutine: {
     backgroundColor: '#ECFDF5',
@@ -589,10 +590,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   badgeTextRisk: {
-    color: '#DC2626',
+    color: '#BE123C',
   },
   badgeTextRoutine: {
-    color: '#047857',
+    color: '#15803D',
   },
   emptyState: {
     alignItems: 'center',
@@ -602,7 +603,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 13,
-    color: '#94A3B8',
+    color: '#7A5C67',
     fontWeight: '500',
   },
 });

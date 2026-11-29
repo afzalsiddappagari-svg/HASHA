@@ -77,8 +77,8 @@ export default function AndroidVoiceScreen() {
             {
               transform: [{ scale: pulseAnim }],
               opacity: opacityAnim,
-              backgroundColor: isSpeaking ? '#0284C720' : '#0F766E20',
-              borderColor: isSpeaking ? '#0284C7' : '#0F766E',
+              backgroundColor: isSpeaking ? '#BE386320' : '#D84B7820',
+              borderColor: isSpeaking ? '#BE3863' : '#D84B78',
             },
           ]}
         />
@@ -89,7 +89,7 @@ export default function AndroidVoiceScreen() {
             {
               transform: [{ scale: pulseAnim }],
               opacity: opacityAnim,
-              backgroundColor: isSpeaking ? '#0284C735' : '#0F766E35',
+              backgroundColor: isSpeaking ? '#BE386335' : '#D84B7835',
             },
           ]}
         />
@@ -97,7 +97,7 @@ export default function AndroidVoiceScreen() {
         <View
           style={[
             styles.orbCore,
-            { backgroundColor: isSpeaking ? '#0284C7' : '#0F766E' },
+            { backgroundColor: isSpeaking ? '#BE3863' : '#D84B78' },
           ]}
         >
           <Ionicons
@@ -131,7 +131,7 @@ export default function AndroidVoiceScreen() {
           <Text style={styles.recentTitle}>Live Registered Patients</Text>
           {recentRecords.map((rec) => (
             <View key={rec.id} style={styles.recordPill}>
-              <Ionicons name="checkmark-circle" size={16} color="#0F766E" />
+              <Ionicons name="checkmark-circle" size={16} color="#D84B78" />
               <Text style={styles.recordName}>{rec.patientName}</Text>
               <Text style={styles.recordMeta}>
                 {rec.mobileNumber ? `• ${rec.mobileNumber}` : ''} {rec.age ? `• ${rec.age}y` : ''}
@@ -147,7 +147,7 @@ export default function AndroidVoiceScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFF8FA',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: 28,
@@ -160,11 +160,11 @@ const styles = StyleSheet.create({
   salutationText: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#2D1B22',
   },
   helperSub: {
     fontSize: 13,
-    color: '#64748B',
+    color: '#7A5C67',
     marginTop: 2,
     fontWeight: '500',
   },
@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
     borderRadius: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#0F766E',
+    shadowColor: '#D84B78',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35,
     shadowRadius: 14,
@@ -206,11 +206,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#F3DCE3',
     paddingVertical: 18,
     paddingHorizontal: 20,
     alignItems: 'center',
-    shadowColor: '#0F172A',
+    shadowColor: '#2D1B22',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 8,
@@ -219,25 +219,25 @@ const styles = StyleSheet.create({
   statusTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#D84B78',
     marginBottom: 6,
   },
   liveSpeechText: {
     fontSize: 14,
-    color: '#0F172A',
+    color: '#2D1B22',
     textAlign: 'center',
     fontStyle: 'italic',
   },
   aiReplyText: {
     fontSize: 14,
-    color: '#334155',
+    color: '#D84B78',
     textAlign: 'center',
     fontWeight: '500',
     lineHeight: 20,
   },
   hintText: {
     fontSize: 12,
-    color: '#94A3B8',
+    color: '#7A5C67',
     textAlign: 'center',
     lineHeight: 18,
   },
@@ -247,14 +247,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#F3DCE3',
     padding: 14,
     gap: 8,
   },
   recentTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#64748B',
+    color: '#7A5C67',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 2,
@@ -262,7 +262,7 @@ const styles = StyleSheet.create({
   recordPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FDECF1',
     borderRadius: 8,
     paddingVertical: 6,
     paddingHorizontal: 10,
@@ -271,10 +271,10 @@ const styles = StyleSheet.create({
   recordName: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#2D1B22',
   },
   recordMeta: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#7A5C67',
   },
 });

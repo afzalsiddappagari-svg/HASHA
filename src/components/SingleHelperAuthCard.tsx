@@ -1,5 +1,5 @@
 // Single-Helper Device-Locked Authentication Card for HASHA
-// 3 Clean Fields (No Language Dropdown) • Medical Teal (#0F766E) Focus Ring (Zero Orange Outline)
+// 3 Clean Fields (No Language Dropdown) • Warm Rose Berry (#D84B78) Focus Ring (Zero Orange Outline)
 
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -12,7 +12,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useHashaStore } from '../store/useHashaStore';
+import { useHashaStore, SUPPORTED_LANGUAGES } from '../store/useHashaStore';
 import { HashaLogo } from './HashaLogo';
 import { parseOnboardingSpeech } from '../engine/voiceParser';
 import { speakOnboardingWelcome } from '../engine/femaleVoiceEngine';
@@ -24,10 +24,11 @@ interface SingleHelperAuthCardProps {
 export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSuccess }) => {
   const { isRegistered, registeredHelper, registerHelper, loginWithId, resetDeviceRegistration } = useHashaStore();
 
-  // Create Account State (3 Clean Fields Only)
+  // Create Account State
   const [fullName, setFullName] = useState('');
   const [uniqueId, setUniqueId] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
+  const [selectedLang, setSelectedLang] = useState<string>('te-IN');
 
   // Returning Login State (1 Field)
   const [enteredId, setEnteredId] = useState('');
@@ -39,7 +40,7 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
   const [voiceNotice, setVoiceNotice] = useState('');
   const recognitionRef = useRef<any>(null);
 
-  // Focus tracking for Teal outline (Zero Orange)
+  // Focus tracking for Rose outline (Zero Orange)
   const [focusedField, setFocusedField] = useState<string | null>(null);
 
   const [errorMsg, setErrorMsg] = useState('');
@@ -48,7 +49,7 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
   // Injects CSS on Web to strip any default browser orange/amber focus rings
   useEffect(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      const styleId = 'hasha-teal-focus-reset';
+      const styleId = 'hasha-rose-focus-reset';
       if (!document.getElementById(styleId)) {
         const style = document.createElement('style');
         style.id = styleId;
@@ -70,7 +71,10 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
     if (res.uniqueId) setUniqueId(res.uniqueId);
     if (res.mobileNumber) setMobileNumber(res.mobileNumber);
     if (res.detectedLang) setDetectedLang(res.detectedLang);
-    if (res.bcp47) setBcp47(res.bcp47);
+    if (res.bcp47) {
+      setBcp47(res.bcp47);
+      setSelectedLang(res.bcp47);
+    }
 
     setVoiceNotice(`Detected: ${res.detectedLang} • ${res.fullName} • ${res.uniqueId} • ${res.mobileNumber}`);
     setTimeout(() => setVoiceNotice(''), 6000);
@@ -96,7 +100,6 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
           const rec = new SpeechRecognition();
           rec.continuous = false;
           rec.interimResults = false;
-          // Set to en-IN before registration so regional speech & English code-words both capture cleanly
           rec.lang = 'en-IN';
           rec.onresult = (e: any) => {
             const transcript = e.results[0][0].transcript;
@@ -139,18 +142,18 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
     }
 
     setIsSubmitting(true);
+    const langObj = SUPPORTED_LANGUAGES.find((l) => l.code === selectedLang) || SUPPORTED_LANGUAGES[0];
     const success = await registerHelper({
       fullName,
-      preferredLang: detectedLang,
-      primaryLang: bcp47,
+      preferredLang: selectedLang,
+      primaryLang: selectedLang,
       uniqueId,
       mobileNumber,
     });
     setIsSubmitting(false);
 
     if (success) {
-      // Speak immediate culturally respectful female greeting in detected language
-      speakOnboardingWelcome(fullName, detectedLang, bcp47);
+      speakOnboardingWelcome(fullName, langObj.name, selectedLang);
       onSuccess();
     } else {
       setErrorMsg('Failed to create account. Try again.');
@@ -201,7 +204,7 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
 
       {errorMsg ? (
         <View style={styles.errorBanner}>
-          <Ionicons name="alert-circle" size={16} color="#DC2626" />
+          <Ionicons name="alert-circle" size={16} color="#BE123C" />
           <Text style={styles.errorText}>{errorMsg}</Text>
         </View>
       ) : null}
@@ -221,7 +224,7 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
             <Ionicons
               name={isListeningVoice ? 'mic' : 'mic-outline'}
               size={20}
-              color={isListeningVoice ? '#DC2626' : '#0F766E'}
+              color={isListeningVoice ? '#BE123C' : '#D84B78'}
             />
             <Text
               style={[
@@ -236,7 +239,7 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
           {/* Voice Feedback Banner */}
           {voiceNotice ? (
             <View style={styles.voiceNoticeBox}>
-              <Ionicons name="information-circle-outline" size={16} color="#0F766E" />
+              <Ionicons name="information-circle-outline" size={16} color="#D84B78" />
               <Text style={styles.voiceNoticeText}>{voiceNotice}</Text>
             </View>
           ) : null}
@@ -261,11 +264,11 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
               focusedField === 'name' && styles.inputBoxFocused,
             ]}
           >
-            <Ionicons name="person-outline" size={18} color="#0F766E" />
+            <Ionicons name="person-outline" size={18} color="#D84B78" />
             <TextInput
               style={styles.input}
               placeholder="e.g. Padma"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#A88B97"
               value={fullName}
               onChangeText={setFullName}
               onFocus={() => setFocusedField('name')}
@@ -281,11 +284,11 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
               focusedField === 'uid' && styles.inputBoxFocused,
             ]}
           >
-            <Ionicons name="card-outline" size={18} color="#0F766E" />
+            <Ionicons name="card-outline" size={18} color="#D84B78" />
             <TextInput
               style={styles.input}
               placeholder="e.g. ASHA-1042"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#A88B97"
               autoCapitalize="characters"
               value={uniqueId}
               onChangeText={setUniqueId}
@@ -302,11 +305,11 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
               focusedField === 'mobile' && styles.inputBoxFocused,
             ]}
           >
-            <Ionicons name="call-outline" size={18} color="#0F766E" />
+            <Ionicons name="call-outline" size={18} color="#D84B78" />
             <TextInput
               style={styles.input}
               placeholder="10-digit number"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#A88B97"
               keyboardType="phone-pad"
               maxLength={10}
               value={mobileNumber}
@@ -314,6 +317,33 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
               onFocus={() => setFocusedField('mobile')}
               onBlur={() => setFocusedField(null)}
             />
+          </View>
+
+          {/* Field 4: Preferred Language Selector */}
+          <Text style={styles.fieldLabel}>Preferred Language</Text>
+          <View style={styles.langSelectorRow}>
+            {SUPPORTED_LANGUAGES.map((lang) => {
+              const isSelected = selectedLang === lang.code;
+              return (
+                <TouchableOpacity
+                  key={lang.code}
+                  style={[styles.langChip, isSelected && styles.langChipSelected]}
+                  onPress={() => {
+                    setSelectedLang(lang.code);
+                    setDetectedLang(lang.name);
+                    setBcp47(lang.code);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  {isSelected && (
+                    <Ionicons name="checkmark-circle" size={13} color="#FFFFFF" style={{ marginRight: 4 }} />
+                  )}
+                  <Text style={[styles.langChipText, isSelected && styles.langChipTextSelected]}>
+                    {lang.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
           {/* Submit Button */}
@@ -348,11 +378,11 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
               focusedField === 'enteredId' && styles.inputBoxFocused,
             ]}
           >
-            <Ionicons name="key-outline" size={18} color="#0F766E" />
+            <Ionicons name="key-outline" size={18} color="#D84B78" />
             <TextInput
               style={styles.input}
               placeholder="Enter Unique ID (e.g. ASHA-1042)"
-              placeholderTextColor="#94A3B8"
+              placeholderTextColor="#A88B97"
               autoCapitalize="characters"
               value={enteredId}
               onChangeText={setEnteredId}
@@ -390,7 +420,7 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
             onPress={resetDeviceRegistration}
             activeOpacity={0.7}
           >
-            <Text style={[styles.helperText, { color: '#64748B' }]}>
+            <Text style={[styles.helperText, { color: '#7A5C67' }]}>
               Reset Device (Switch to Create Account)
             </Text>
           </TouchableOpacity>
@@ -407,11 +437,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#F3DCE3',
     padding: 24,
-    shadowColor: '#0F172A',
+    shadowColor: '#2D1B22',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.06,
     shadowRadius: 16,
     elevation: 3,
   },
@@ -422,16 +452,16 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#2D1B22',
     textAlign: 'center',
     marginBottom: 18,
   },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEF2F2',
+    backgroundColor: '#FFE4E6',
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: '#FECDD3',
     borderRadius: 8,
     padding: 10,
     marginBottom: 14,
@@ -439,7 +469,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 13,
-    color: '#DC2626',
+    color: '#BE123C',
     fontWeight: '500',
   },
   formContainer: {
@@ -449,9 +479,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F0FDFA',
+    backgroundColor: '#FDECF1',
     borderWidth: 1.5,
-    borderColor: '#0F766E',
+    borderColor: '#D84B78',
     borderRadius: 10,
     paddingVertical: 10,
     paddingHorizontal: 14,
@@ -459,21 +489,21 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   voiceOnboardingBtnActive: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#EF4444',
+    backgroundColor: '#FFE4E6',
+    borderColor: '#BE123C',
   },
   voiceOnboardingText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#D84B78',
   },
   voiceOnboardingTextActive: {
-    color: '#DC2626',
+    color: '#BE123C',
   },
   voiceNoticeBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#FDECF1',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -482,45 +512,45 @@ const styles = StyleSheet.create({
   },
   voiceNoticeText: {
     fontSize: 12,
-    color: '#0F766E',
+    color: '#D84B78',
     fontWeight: '600',
     flex: 1,
   },
   voiceDemoChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#FFF8FA',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
     gap: 6,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#F3DCE3',
   },
   voiceDemoChipLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#64748B',
+    color: '#7A5C67',
   },
   voiceDemoChipText: {
     fontSize: 11,
-    color: '#334155',
+    color: '#2D1B22',
     fontStyle: 'italic',
     flex: 1,
   },
   fieldLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#334155',
+    color: '#2D1B22',
     marginBottom: 2,
   },
   inputBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFF8FA',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: '#F3DCE3',
     borderRadius: 10,
     paddingHorizontal: 12,
     height: 46,
@@ -528,17 +558,17 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   inputBoxFocused: {
-    borderColor: '#0F766E', // Crisp Medical Teal focus outline
+    borderColor: '#D84B78', // Crisp Warm Rose Berry focus outline
     borderWidth: 1.5,
     backgroundColor: '#FFFFFF',
   },
   input: {
     flex: 1,
     fontSize: 14,
-    color: '#0F172A',
+    color: '#2D1B22',
   },
   primaryBtn: {
-    backgroundColor: '#0F766E',
+    backgroundColor: '#D84B78',
     height: 46,
     borderRadius: 10,
     alignItems: 'center',
@@ -556,7 +586,35 @@ const styles = StyleSheet.create({
   },
   helperText: {
     fontSize: 12,
-    color: '#0F766E',
+    color: '#D84B78',
     fontWeight: '600',
+  },
+  langSelectorRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 8,
+  },
+  langChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#FFF8FA',
+    borderWidth: 1.5,
+    borderColor: '#F3DCE3',
+  },
+  langChipSelected: {
+    backgroundColor: '#D84B78',
+    borderColor: '#D84B78',
+  },
+  langChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#7A5C67',
+  },
+  langChipTextSelected: {
+    color: '#FFFFFF',
   },
 });

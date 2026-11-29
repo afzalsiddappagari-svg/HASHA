@@ -30,7 +30,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     minHeight: '100vh' as any,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFF8FA',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 20,

@@ -28,7 +28,12 @@ export interface ParsedVoiceResult {
     action: string;
     priority: 'HIGH RISK' | 'ROUTINE';
   };
+  visitData?: any;
+  targetQuery?: string;
+  spokenColumns?: Array<'name' | 'mobile' | 'age' | 'symptoms' | 'action' | 'priority'>;
 }
+
+export const detectLanguage = detectSpokenLanguage;
 
 export interface ParsedOnboardingResult {
   fullName: string;
@@ -63,61 +68,82 @@ export function normalizeSpokenNumbers(text: string): string {
   let s = text;
 
   // 1. Unicode Indic digits to ASCII 0-9
-  // Telugu numerals: \u0C66-\u0C6F
+  // Telugu numerals: ౦-౯ (\u0C66-\u0C6F)
   s = s.replace(/[\u0C66-\u0C6F]/g, (c) => String(c.charCodeAt(0) - 0x0C66));
-  // Devanagari numerals: \u0966-\u096F
+  // Devanagari numerals: ०-९ (\u0966-\u096F)
   s = s.replace(/[\u0966-\u096F]/g, (c) => String(c.charCodeAt(0) - 0x0966));
-  // Tamil numerals: \u0BE6-\u0BEF
+  // Tamil numerals: ௦-௯ (\u0BE6-\u0BEF)
   s = s.replace(/[\u0BE6-\u0BEF]/g, (c) => String(c.charCodeAt(0) - 0x0BE6));
-  // Kannada numerals: \u0CE6-\u0CEF
+  // Kannada numerals: ೦-೯ (\u0CE6-\u0CEF)
   s = s.replace(/[\u0CE6-\u0CEF]/g, (c) => String(c.charCodeAt(0) - 0x0CE6));
-  // Bengali numerals: \u09E6-\u09EF
+  // Bengali numerals: ০-৯ (\u09E6-\u09EF)
   s = s.replace(/[\u09E6-\u09EF]/g, (c) => String(c.charCodeAt(0) - 0x09E6));
 
   // 2. Handle "double X" and "triple X" (e.g. "double nine" -> "nine nine", "double 9" -> "9 9")
   s = s.replace(/\btriple\s+([a-zA-Z0-9]+)\b/gi, '$1 $1 $1');
   s = s.replace(/\bdouble\s+([a-zA-Z0-9]+)\b/gi, '$1 $1');
 
-  // 3. Spoken digit words across Indian languages and English
-  const digitWordMap: [RegExp, string][] = [
+  // 3. Spoken digit words across Indian languages (Telugu, Hindi, Tamil, Kannada, etc.)
+  // Use exact token splits so non-ASCII Unicode words match safely without failing on \b
+  const indicNumberWords: [string[], string][] = [
     // 0
-    [/\b(zero|sunna|shunya|sonne|poojyam|suzhiyam)\b/gi, '0'],
+    [['సున్నా', 'శూన్య', 'शून्य', 'सिफर', 'பூஜ்ஜியம்', 'சுழியம்', 'ಸೊನ್ನೆ', 'ಶೂನ್ಯ'], '0'],
     // 1
-    [/\b(one|okati|okkato|ek|ondru|onnu|ondu)\b/gi, '1'],
+    [['ఒకటి', 'ఒక్కటి', 'ఒక్కటో', 'ఒకటో', 'एक', 'ஒன்று', 'ஒண்ணு', 'ಒಂದು'], '1'],
     // 2
-    [/\b(two|rendu|do|irandu|eradu|dui)\b/gi, '2'],
+    [['రెండు', 'దో', 'दो', 'இரண்டு', 'ரெண்டு', 'ಎರಡು'], '2'],
     // 3
-    [/\b(three|moodu|teen|moondru|moonu|mooru|tin)\b/gi, '3'],
+    [['మూడు', 'తీన్', 'तीन', 'மூன்று', 'மூணு', 'ಮೂರು'], '3'],
     // 4
-    [/\b(four|nalugu|char|chaar|naangu|naalu|naalku)\b/gi, '4'],
+    [['నాలుగు', 'చార్', 'चार', 'நான்கு', 'நாலு', 'ನಾಲ್ಕು'], '4'],
     // 5
-    [/\b(five|aidu|ayidu|paanch|panch|aindhu|anju)\b/gi, '5'],
+    [['ఐదు', 'అయిదు', 'పాంచ్', 'पांच', 'पाँच', 'ஐந்து', 'அஞ்சு', 'ಐದು'], '5'],
     // 6
-    [/\b(six|aaru|chhah|chheh|cheh|chhoy)\b/gi, '6'],
+    [['ఆరు', 'ఛః', 'छह', 'छः', 'छे', 'ஆறு', 'ಆರು'], '6'],
     // 7
-    [/\b(seven|edu|yedu|saat|ezhu|elu|sat)\b/gi, '7'],
+    [['ఏడు', 'యేడు', 'సాత్', 'सात', 'ஏழு', 'ಏಳು'], '7'],
     // 8
-    [/\b(eight|enimidi|aath|aat|ettu|entu)\b/gi, '8'],
+    [['ఎనిమిది', 'ఆఠ్', 'आठ', 'எட்டு', 'ಎಂಟು'], '8'],
     // 9
+    [['తొమ్మిది', 'నౌ', 'नौ', 'ஒன்பது', 'ಒಂಬತ್ತು'], '9'],
+  ];
+
+  for (const [words, digit] of indicNumberWords) {
+    for (const w of words) {
+      s = s.split(w).join(` ${digit} `);
+    }
+  }
+
+  // Spoken English & Romanized digit words
+  const asciiNumberWords: [RegExp, string][] = [
+    [/\b(zero|sunna|shunya|sonne|poojyam|suzhiyam|sifar)\b/gi, '0'],
+    [/\b(one|okati|okkato|okkati|ek|ondru|onnu|ondu)\b/gi, '1'],
+    [/\b(two|rendu|do|irandu|eradu|dui)\b/gi, '2'],
+    [/\b(three|moodu|mudu|teen|moondru|moonu|mooru|tin)\b/gi, '3'],
+    [/\b(four|nalugu|char|chaar|naangu|naalu|naalku)\b/gi, '4'],
+    [/\b(five|aidu|ayidu|paanch|panch|aindhu|anju)\b/gi, '5'],
+    [/\b(six|aaru|chhah|chheh|cheh|chhoy)\b/gi, '6'],
+    [/\b(seven|edu|yedu|saat|ezhu|elu|sat)\b/gi, '7'],
+    [/\b(eight|enimidi|aath|aat|ettu|entu)\b/gi, '8'],
     [/\b(nine|tommidi|nau|no|onbadhu|ombattu|noy)\b/gi, '9'],
   ];
 
-  for (const [regex, digit] of digitWordMap) {
-    s = s.replace(regex, digit);
+  for (const [regex, digit] of asciiNumberWords) {
+    s = s.replace(regex, ` ${digit} `);
   }
 
   // Handle "oh" when surrounded by digits (e.g. "9 oh 2" -> "9 0 2")
   s = s.replace(/(?<=\d\s*)oh(?=\s*\d)/gi, '0');
 
   // 4. Collapse spaces and hyphens inside digit sequences:
-  // e.g. "984 343 48" -> "98434348", "412 45" -> "41245", "9-8-4" -> "984"
+  // e.g. "864 354 3210" -> "8643543210", "86 43 54 32 10" -> "8643543210"
   let prev = '';
   while (prev !== s) {
     prev = s;
     s = s.replace(/(\d)[\s-]+(?=\d)/g, '$1');
   }
 
-  return s;
+  return s.trim();
 }
 
 /**
@@ -307,14 +333,22 @@ export function isVoiceEditIntent(text: string): boolean {
     lower.includes('age cheyyi') ||
     lower.includes('change to') ||
     lower.includes('lo unna') ||
-    lower.includes('perutho unna')
+    lower.includes('perutho unna') ||
+    lower.includes('అప్డేట్') ||
+    lower.includes('మార్చు') ||
+    lower.includes('మార్చండి')
   ) {
     return true;
   }
 
   // Implicit edit: mentions a 10-digit number AND column name like "age 29" or "symptoms"
   const hasMobile = /\b[6-9]\d{9}\b/.test(text) || /\b\d{10}\b/.test(text);
-  const hasColumn = /\b(age|symptoms|action|priority|vayasu|umar)\b/i.test(lower);
+  const hasColumn =
+    /\b(age|symptoms|action|priority|vayasu|umar)\b/i.test(lower) ||
+    lower.includes('మొబైల్') ||
+    lower.includes('పేరు') ||
+    lower.includes('వయసు') ||
+    lower.includes('లక్షణాలు');
 
   return hasMobile && hasColumn;
 }
@@ -348,41 +382,334 @@ export function extractAge(text: string): string {
 }
 
 /**
- * Parses flexible compound voice edits (e.g. "Kavitha 9876543210 age change to 29")
+ * Helper to check if a token is a known command/clinical/number word that cannot be a person's name
+ */
+function isBlacklistedNameToken(word: string): boolean {
+  const lower = word.toLowerCase().trim();
+  const blacklist = new Set([
+    'hello', 'hi', 'hey', 'namaste', 'namaskaram', 'vanakkam', 'pranam',
+    'fever', 'headache', 'pain', 'cough', 'cold', 'normal', 'healthy',
+    'bp', 'sugar', 'edema', 'vaapu', 'jwaram', 'bukhar', 'theek', 'bagundi',
+    'gave', 'referred', 'patient', 'beneficiary', 'record', 'records', 'update',
+    'mobile', 'phone', 'cell', 'number', 'ph', 'nambaru', 'namber', 'age', 'years', 'yrs', 'hospital',
+    'phc', 'tablets', 'the', 'is', 'to', 'for', 'and', 'with', 'in', 'at', 'on',
+    'garu', 'ji', 'didi', 'tai', 'avargal', 'avare', 'details', 'entry', 'row',
+    'checkup', 'action', 'priority', 'routine', 'high', 'critical', 'danger',
+    'name', 'peru', 'naam', 'hesaru', 'peyar', 'peiru', 'naav', 'ani', 'ante', 'hai',
+    'female', 'male', 'woman', 'man', 'girl', 'boy', 'pregnant', 'garbhini', 'garbhvati',
+    // Telugu stop words
+    'మొబైల్', 'నెంబర్', 'నంబర్', 'నంబరు', 'ఫోన్', 'పేరు', 'వయసు', 'వయస్సు',
+    'లక్షణాలు', 'లక్షణం', 'జ్వరం', 'రికార్డ్', 'రికార్డు', 'అప్డేట్', 'మార్చు',
+    'మార్చండి', 'చెయ్యి', 'చేయి', 'గారు', 'లో', 'ఉన్న', 'అనే', 'యొక్క', 'మనిషి',
+    'అమ్మాయి', 'నేమ్', 'నేం', 'ఏజ్', 'ఏజీ', 'ఎజ్', 'సింప్టమ్స్', 'సింప్టం',
+    // Hindi stop words
+    'मोबाइल', 'नंबर', 'फोन', 'नाम', 'उम्र', 'लक्षण', 'बुखार', 'रिकॉर्ड', 'अपडेट', 'बदलो', 'करो', 'जी',
+    'नेम', 'एज', 'सिम्पटम्स', 'सिम्टम्स'
+  ]);
+  return blacklist.has(lower) || /^\d+$/.test(lower);
+}
+
+export const COMMON_INDIC_NAMES: Record<string, string> = {
+  // Telugu
+  'రవి': 'Ravi',
+  'అఫ్జల్': 'Afzal',
+  'కవిత': 'Kavitha',
+  'అనిత': 'Anitha',
+  'లక్ష్మి': 'Lakshmi',
+  'సునీత': 'Sunitha',
+  'సునిత': 'Sunitha',
+  'రాజేష్': 'Rajesh',
+  'రాజేష్వరి': 'Rajeshwari',
+  'రాజేశ్వరి': 'Rajeshwari',
+  'సురేష్': 'Suresh',
+  'రమేష్': 'Ramesh',
+  'కుమార్': 'Kumar',
+  'పద్మ': 'Padma',
+  'గీత': 'Geetha',
+  'ప్రియ': 'Priya',
+  'వెంకట్': 'Venkat',
+  'వెంకటేష్': 'Venkatesh',
+  'రాజు': 'Raju',
+  'మహేష్': 'Mahesh',
+  'నాగ': 'Naga',
+  'సాయి': 'Sai',
+  'కిరణ్': 'Kiran',
+  'స్వాతి': 'Swathi',
+  'భారతి': 'Bharathi',
+  'జ్యోతి': 'Jyothi',
+  'మంగ': 'Manga',
+  'సరిత': 'Saritha',
+  'రాధ': 'Radha',
+  'భాను': 'Bhanu',
+  'ఆరవ్': 'Aarav',
+  // Hindi / Devanagari
+  'रवि': 'Ravi',
+  'अफजल': 'Afzal',
+  'अफ़ज़ल': 'Afzal',
+  'कविता': 'Kavitha',
+  'अनिता': 'Anitha',
+  'अनीता': 'Anitha',
+  'लक्ष्मी': 'Lakshmi',
+  'सुनीता': 'Sunita',
+  'सुनिता': 'Sunita',
+  'राजेश': 'Rajesh',
+  'राजेश्वरी': 'Rajeshwari',
+  'सुरेश': 'Suresh',
+  'रमेश': 'Ramesh',
+  'कुमार': 'Kumar',
+  'पद्मा': 'Padma',
+  'आरव': 'Aarav',
+};
+
+const TELUGU_CONSONANTS: Record<string, string> = {
+  '\u0C15': 'k', '\u0C16': 'kh', '\u0C17': 'g', '\u0C18': 'gh', '\u0C19': 'ng',
+  '\u0C1A': 'ch', '\u0C1B': 'chh', '\u0C1C': 'j', '\u0C1D': 'jh', '\u0C1E': 'ny',
+  '\u0C1F': 't', '\u0C20': 'th', '\u0C21': 'd', '\u0C22': 'dh', '\u0C23': 'n',
+  '\u0C24': 't', '\u0C25': 'th', '\u0C26': 'd', '\u0C27': 'dh', '\u0C28': 'n',
+  '\u0C2A': 'p', '\u0C2B': 'ph', '\u0C2C': 'b', '\u0C2D': 'bh', '\u0C2E': 'm',
+  '\u0C2F': 'y', '\u0C30': 'r', '\u0C31': 'r', '\u0C32': 'l', '\u0C33': 'l',
+  '\u0C35': 'v', '\u0C36': 'sh', '\u0C37': 'sh', '\u0C38': 's', '\u0C39': 'h',
+};
+
+const TELUGU_VOWELS: Record<string, string> = {
+  '\u0C05': 'a', '\u0C06': 'aa', '\u0C07': 'i', '\u0C08': 'ee', '\u0C09': 'u',
+  '\u0C0A': 'oo', '\u0C0B': 'ru', '\u0C0E': 'e', '\u0C0F': 'e', '\u0C10': 'ai',
+  '\u0C12': 'o', '\u0C13': 'o', '\u0C14': 'au',
+};
+
+const TELUGU_MATRAS: Record<string, string> = {
+  '\u0C3E': 'a', '\u0C3F': 'i', '\u0C40': 'ee', '\u0C41': 'u', '\u0C42': 'oo',
+  '\u0C43': 'ru', '\u0C46': 'e', '\u0C47': 'e', '\u0C48': 'ai', '\u0C4A': 'o',
+  '\u0C4B': 'o', '\u0C4C': 'au',
+};
+
+const DEVANAGARI_CONSONANTS: Record<string, string> = {
+  '\u0915': 'k', '\u0916': 'kh', '\u0917': 'g', '\u0918': 'gh', '\u0919': 'ng',
+  '\u091A': 'ch', '\u091B': 'chh', '\u091C': 'j', '\u091D': 'jh', '\u091E': 'ny',
+  '\u091F': 't', '\u0920': 'th', '\u0921': 'd', '\u0922': 'dh', '\u0923': 'n',
+  '\u0924': 't', '\u0925': 'th', '\u0926': 'd', '\u0927': 'dh', '\u0928': 'n',
+  '\u092A': 'p', '\u092B': 'ph', '\u092C': 'b', '\u092D': 'bh', '\u092E': 'm',
+  '\u092F': 'y', '\u0930': 'r', '\u0932': 'l', '\u0933': 'l', '\u0935': 'v',
+  '\u0936': 'sh', '\u0937': 'sh', '\u0938': 's', '\u0939': 'h',
+};
+
+const DEVANAGARI_VOWELS: Record<string, string> = {
+  '\u0905': 'a', '\u0906': 'aa', '\u0907': 'i', '\u0908': 'ee', '\u0909': 'u',
+  '\u090A': 'oo', '\u090B': 'ri', '\u090F': 'e', '\u0910': 'ai', '\u0913': 'o',
+  '\u0914': 'au',
+};
+
+const DEVANAGARI_MATRAS: Record<string, string> = {
+  '\u093E': 'a', '\u093F': 'i', '\u0940': 'ee', '\u0941': 'u', '\u0942': 'oo',
+  '\u0943': 'ri', '\u0947': 'e', '\u0948': 'ai', '\u094B': 'o', '\u094C': 'au',
+};
+
+/**
+ * Transliterates Indic script names (Telugu, Hindi) into clean English Title Case
+ * with dictionary lookup and syllable-level fallback.
+ */
+export function transliterateIndicToEnglish(text: string): string {
+  if (!text) return '';
+  return text
+    .split(/\s+/)
+    .map((word) => {
+      const trimmed = word.trim();
+      if (!trimmed) return '';
+      if (COMMON_INDIC_NAMES[trimmed]) return COMMON_INDIC_NAMES[trimmed];
+      if (/^[a-zA-Z]+$/.test(trimmed)) {
+        return trimmed.charAt(0).toUpperCase() + trimmed.slice(1).toLowerCase();
+      }
+
+      let out = '';
+      const chars = Array.from(trimmed);
+      let i = 0;
+      while (i < chars.length) {
+        const ch = chars[i];
+        const isTeluguConsonant = ch in TELUGU_CONSONANTS;
+        const isDevanagariConsonant = ch in DEVANAGARI_CONSONANTS;
+
+        if (isTeluguConsonant || isDevanagariConsonant) {
+          const rom = isTeluguConsonant ? TELUGU_CONSONANTS[ch] : DEVANAGARI_CONSONANTS[ch];
+          const next = chars[i + 1];
+          const isTeluguVirama = next === '\u0C4D';
+          const isDevanagariVirama = next === '\u094D';
+          const isTeluguMatra = next in TELUGU_MATRAS;
+          const isDevanagariMatra = next in DEVANAGARI_MATRAS;
+
+          if (isTeluguVirama || isDevanagariVirama) {
+            out += rom;
+            i += 2;
+          } else if (isTeluguMatra || isDevanagariMatra) {
+            const matraRom = isTeluguMatra ? TELUGU_MATRAS[next] : DEVANAGARI_MATRAS[next];
+            out += rom + matraRom;
+            i += 2;
+          } else {
+            const isLast = i === chars.length - 1;
+            if (isLast && (rom === 'r' || rom === 'sh' || rom === 'n' || rom === 'l' || rom === 's' || rom === 'm' || rom === 'j')) {
+              out += rom;
+            } else {
+              out += rom + 'a';
+            }
+            i += 1;
+          }
+        } else if (ch in TELUGU_VOWELS) {
+          out += TELUGU_VOWELS[ch];
+          i += 1;
+        } else if (ch in DEVANAGARI_VOWELS) {
+          out += DEVANAGARI_VOWELS[ch];
+          i += 1;
+        } else if (ch === '\u0C02' || ch === '\u0902') {
+          out += 'm';
+          i += 1;
+        } else {
+          i += 1;
+        }
+      }
+
+      if (!out) return trimmed;
+      return out.charAt(0).toUpperCase() + out.slice(1).toLowerCase();
+    })
+    .join(' ')
+    .trim();
+}
+
+/**
+ * Formats a name string into Title-Case for Latin letters, or converts Indic script to clean English Title Case
+ */
+function formatTitleCaseName(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return 'Beneficiary';
+  if (/^[a-zA-Z\s]+$/.test(trimmed)) {
+    return trimmed
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+      .join(' ');
+  }
+  return transliterateIndicToEnglish(trimmed);
+}
+
+/**
+ * Order-Independent Patient Name Extraction (extractPatientName)
+ * Extracts the patient's name regardless of where it appears in the sentence (beginning, middle, or end).
+ * 1. Explicit Name Markers (Any Language):
+ *    Prefix: name is <Name>, name <Name>, patient <Name>, peru <Name>, naam <Name>, పేరు <Name>, नाम <Name>
+ *    Suffix: <Name> peru, <Name> ane peru, <Name> naam, <Name> పేరు, <Name> नाम
+ * 2. Residual Word Token Extraction:
+ *    Strips out 10-digit mobile, age tokens, gender words, symptoms, and command filler.
+ *    Treats remaining alphabetic tokens as patientName (Title-Cased).
+ * Never defaults to "Beneficiary" when a valid name word exists in the utterance.
+ */
+export function extractPatientName(transcript: string): string {
+  const raw = transcript.trim();
+  if (!raw) return 'Beneficiary';
+
+  // 1. EXPLICIT NAME MARKERS
+  // A. Prefix Markers: "name is Lakshmi", "name Lakshmi", "patient Lakshmi", "peru Lakshmi", "naam Lakshmi", "పేరు లక్ష్మి", "పేరు రవి", "नाम लक्ष्मी", "నేమ్ రవి"
+  const prefixMarkerRegex =
+    /(?:patient\s*name|patient|name\s*(?:is|ani|ante)?|peru|ane\s*peru|naam\s*(?:hai)?|hesaru|peyar|peiru|naav|పేరు|నేమ్|నేం|नाम|नेम|பெயர்|ಹೆಸರು)\s*:?\s*([A-Za-z\u0C00-\u0C7F\u0900-\u097F\u0B80-\u0BFF\u0C80-\u0CFF]{2,}(?:\s+[A-Za-z\u0C00-\u0C7F\u0900-\u097F\u0B80-\u0BFF\u0C80-\u0CFF]{2,})?)/i;
+
+  const prefixMatch = raw.match(prefixMarkerRegex);
+  if (prefixMatch && prefixMatch[1]) {
+    const candidateWords = prefixMatch[1]
+      .trim()
+      .split(/\s+/)
+      .filter((w) => !isBlacklistedNameToken(w));
+    if (candidateWords.length > 0) {
+      return formatTitleCaseName(candidateWords.slice(0, 2).join(' '));
+    }
+  }
+
+  // B. Suffix Markers: "Lakshmi peru", "రవి పేరు", "Lakshmi naam", "Lakshmi ane peru", "లక్ష్మి పేరు", "लक्ष्मी नाम"
+  const suffixMarkerRegex =
+    /([A-Za-z\u0C00-\u0C7F\u0900-\u097F\u0B80-\u0BFF\u0C80-\u0CFF]{2,}(?:\s+[A-Za-z\u0C00-\u0C7F\u0900-\u097F\u0B80-\u0BFF\u0C80-\u0CFF]{2,})?)\s+(?:peru|ane\s*peru|perutho|naam|hesaru|peyar|peiru|naav|పేరు|नाम)/i;
+
+  const suffixMatch = raw.match(suffixMarkerRegex);
+  if (suffixMatch && suffixMatch[1]) {
+    const candidateWords = suffixMatch[1]
+      .trim()
+      .split(/\s+/)
+      .filter((w) => !isBlacklistedNameToken(w));
+    if (candidateWords.length > 0) {
+      return formatTitleCaseName(candidateWords.slice(0, 2).join(' '));
+    }
+  }
+
+  // 2. RESIDUAL WORD TOKEN EXTRACTION (Order-Independent)
+  // First normalize any spoken digit words into numbers
+  let s = normalizeSpokenNumbers(raw);
+
+  // A. Strip 10-digit mobile number and any 7-12 digit sequence
+  s = s.replace(/\b[6-9]\d{9}\b/g, ' ');
+  s = s.replace(/\b\d{7,12}\b/g, ' ');
+
+  // B. Strip age expressions: "age 26", "26 years", "26 yrs", "vayasu 26", "umar 26"
+  s = s.replace(/\b(?:age|vayasu|vayas|umar|boyosh|aayu|vayassu)\s*(?:is|to|lo|change\s*to)?\s*\d+\b/gi, ' ');
+  s = s.replace(/\b\d+\s*(?:years?|yellu|saal|varsh|bochor|yrs?|y\b)/gi, ' ');
+  s = s.replace(/\b(?:age|vayasu|vayas|umar|boyosh|years?|yellu|saal|varsh|yrs?)\b/gi, ' ');
+
+  // C. Strip any remaining digits
+  s = s.replace(/\b\d+\b/g, ' ');
+
+  // D. Explicitly strip Telugu regional field labels & stop words (without relying on ASCII \b)
+  const teluguStopWords = [
+    'మొబైల్', 'నెంబర్', 'నంబర్', 'నంబరు', 'ఫోన్', 'పేరు', 'వయసు', 'వయస్సు',
+    'లక్షణాలు', 'లక్షణం', 'జ్వరం', 'రికార్డ్', 'రికార్డు', 'అప్డేట్', 'మార్చు',
+    'మార్చండి', 'చెయ్యి', 'చేయి', 'గారు', 'లో', 'ఉన్న', 'అనే', 'యొక్క', 'మనిషి',
+    'అమ్మాయి', 'నేమ్', 'నేం', 'ఏజ్', 'ఏజీ', 'ఎజ్', 'సింప్టమ్స్', 'సింప్టం'
+  ];
+  for (const word of teluguStopWords) {
+    s = s.split(word).join(' ');
+  }
+
+  // E. Explicitly strip Hindi regional field labels & stop words
+  const hindiStopWords = [
+    'मोबाइल', 'नंबर', 'फोन', 'नाम', 'उम्र', 'लक्षण', 'बुखार', 'रिकॉर्ड',
+    'अपडेट', 'बदलो', 'करो', 'जी', 'नेम', 'एज', 'सिम्पटम्स', 'सिम्टम्स'
+  ];
+  for (const word of hindiStopWords) {
+    s = s.split(word).join(' ');
+  }
+
+  // F. Strip gender words: female, male, woman, pregnant, etc.
+  s = s.replace(/\b(?:female|male|woman|man|girl|boy|pregnant|garbhini|garbhvati|mahila|ammayi|stree|purushudu|purush|nelala|nelalu|tingalu|mahine|months|month)\b/gi, ' ');
+
+  // G. Strip symptom keywords: fever, cough, bp, edema, normal, etc.
+  s = s.replace(/\b(?:fever|cough|cold|headache|pain|edema|vaapu|kaallu|kallu|swelling|bp|sugar|hypertension|diabetes|blood\s*pressure|normal|healthy|theek|bagundi|checkup|vomiting|diarrhea|thalanoppi|sar\s*dard|jwaram|bukhar|chakkarlu|chakkar|dizziness|rash|pedal\s*edema|anc)\b/gi, ' ');
+
+  // H. Strip medicine/referral/action keywords
+  s = s.replace(/\b(?:refer|referred|referral|hospital|phc|tablets?|medicine|ifa|paracetamol|dawa|mandulu|aspataal|aashupathri)\b/gi, ' ');
+
+  // I. Strip command filler & syntax tokens
+  s = s.replace(/\b(?:update|change|edit|modify|correct|fix|set|add|save|insert|record|records|register|data|list|row|entries|details|number|mobile|phone|cell|ph|fon|nambaru|symptom|symptoms|patient|beneficiary|priority|routine|high|critical|medium|low|risk|garu|ji|didi|tai|avargal|avare|is|to|in|for|and|with|lo|unna|cheyyi|chey|karo|kar\s*do|kaattu|badlo|marchu|marchandi|maatru|ani|ante|hai|peru|naam|hesaru|peyar|naav|ee|naa|na|my|house|inti|veedu|ghar|mane|bari|makaan)\b/gi, ' ');
+
+  // J. Filter remaining clean tokens
+  const cleanTokens = s
+    .replace(/[^a-zA-Z\u0C00-\u0C7F\u0900-\u097F\u0B80-\u0BFF\u0C80-\u0CFF\s]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length >= 2 && !isBlacklistedNameToken(w));
+
+  if (cleanTokens.length > 0) {
+    // Treat remaining alphabetic person name tokens (e.g. "Lakshmi", "Ramesh Kumar") as patientName
+    const nameCandidate = cleanTokens.slice(0, 2).join(' ');
+    return formatTitleCaseName(nameCandidate);
+  }
+
+  return 'Beneficiary';
+}
+
+/**
+ * Parses flexible compound voice edits (e.g. "mobile 8643543210 name Lakshmi age 26 fever")
  */
 function parseCompoundEdit(transcript: string): ParsedVoiceResult {
   const mobile = extractMobileNumber(transcript);
   const age = extractAge(transcript);
-
-  // Extract patient name: strip mobile number, edit keywords, and column keywords
-  let stripped = transcript;
-  if (mobile !== '—') {
-    stripped = stripped.replace(new RegExp(`\\b${mobile}\\b`, 'g'), ' ');
-  }
-
-  // Remove common filler & syntax words
-  const cleanTokens = stripped
-    .replace(/(?:update|change|edit|modify|correct|fix|set|marchu|marchandi|badlo|badal|maatru|poriborton|cheyyi|kar do|karo)/gi, ' ')
-    .replace(/(?:ee|perutho|unna|manishi|ammayi|row|lo|mobile|phone|number|ph|is|to|and)/gi, ' ')
-    .replace(/(?:age|vayasu|vayas|umar|boyosh|symptoms|action|referral|priority)/gi, ' ')
-    .replace(/\b\d+\b/g, ' ') // remove numbers
-    .replace(/[^a-zA-Z\s]/g, ' ')
-    .trim()
-    .split(/\s+/)
-    .filter((w) => w.length >= 2);
-
-  let targetName = 'Beneficiary';
-  if (cleanTokens.length > 0) {
-    // First valid word is the patient name
-    targetName = cleanTokens[0].charAt(0).toUpperCase() + cleanTokens[0].slice(1).toLowerCase();
-    if (cleanTokens.length > 1 && cleanTokens[1].length >= 2 && !/^(fever|headache|pain|cough)$/i.test(cleanTokens[1])) {
-      targetName += ' ' + cleanTokens[1].charAt(0).toUpperCase() + cleanTokens[1].slice(1).toLowerCase();
-    }
-  }
+  const targetName = extractPatientName(transcript);
 
   // Extract symptoms if mentioned in edit
   let symptoms = '';
-  if (/\b(symptom|symptoms|fever|headache|vaapu|pain|cough|jwaram|bukhar)\b/i.test(transcript)) {
+  if (/\b(symptom|symptoms|fever|headache|vaapu|pain|cough|jwaram|bukhar|normal|healthy|theek|bagundi|bp|sugar)\b/i.test(transcript)) {
     symptoms = standardizeSymptoms(transcript);
   }
 
@@ -433,31 +760,6 @@ function parseAddVisit(transcript: string): ParsedVoiceResult {
       priority,
     },
   };
-}
-
-/**
- * Extracts patient name for new visits
- */
-function extractPatientName(transcript: string): string {
-  const clean = transcript
-    .replace(/\b[6-9]\d{9}\b/g, '')
-    .replace(/(?:mobile|phone|number|ph)\s*(?:is|number)?/gi, '')
-    .replace(/^[^a-zA-Z]+/, '')
-    .trim();
-
-  const nameMatch = clean.match(/^([A-Za-z\s]+?)(?:,|\s+mobile|\s+phone|\s+age|\s+vayasu|\s+umar|\s+is|\s+\d+\s+months|\s+garbhini|\s+suffering|\s+having|$)/i);
-
-  if (nameMatch && nameMatch[1]) {
-    const candidate = nameMatch[1].replace(/^[,\s-]+|[,\s-]+$/g, '').trim();
-    if (candidate.length >= 2 && !/^(gave|referred|patient|the|checkup|blood|hello|hi|hey|namaste|namaskaram)$/i.test(candidate)) {
-      return candidate
-        .split(/\s+/)
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
-        .join(' ');
-    }
-  }
-
-  return 'Beneficiary';
 }
 
 /**
@@ -526,6 +828,17 @@ export function standardizeSymptoms(text: string): string {
     lower.includes('dizziness')
   ) {
     symptomsList.push('Elevated Blood Pressure & Sugar checkup');
+  }
+
+  // Normal / Healthy / Routine
+  if (
+    lower.includes('normal') ||
+    lower.includes('healthy') ||
+    lower.includes('bagundi') ||
+    lower.includes('theek') ||
+    lower.includes('sab theek')
+  ) {
+    symptomsList.push('Normal / Healthy checkup');
   }
 
   if (symptomsList.length > 0) {
@@ -839,9 +1152,342 @@ export function isGreetingIntent(text: string): boolean {
     'good morning', 'good afternoon', 'good evening',
     'eppadi irukkeenga', 'hegiddeera'
   ];
-  return greetingTriggers.some(
-    (g) => lower === g || lower.startsWith(g + ' ') || lower.endsWith(' ' + g) || lower.includes(g)
-  );
+  return greetingTriggers.some((g) => {
+    const rx = new RegExp(`\\b${g}\\b`, 'i');
+    return rx.test(lower);
+  });
+}
+
+export interface KeyValueSegmentResult {
+  patientName?: string;
+  mobileNumber?: string;
+  age?: string;
+  symptoms?: string;
+  action?: string;
+  priority?: 'HIGH RISK' | 'ROUTINE';
+  spokenColumns: Array<'name' | 'mobile' | 'age' | 'symptoms' | 'action' | 'priority'>;
+}
+
+/**
+ * Key-Value (<Column> <Value>) Voice Parser:
+ * Deterministically splits speech into <column> <value> pairs across English, Telugu, and Hindi
+ * in any spoken order.
+ */
+export function parseKeyValueVoiceInput(transcript: string): KeyValueSegmentResult {
+  const normalized = normalizeSpokenNumbers(transcript.trim());
+
+  // Define column definitions with patterns ordered by phrase length descending
+  const columnDefs: Array<{
+    col: 'name' | 'mobile' | 'age' | 'symptoms' | 'action' | 'priority';
+    patterns: RegExp[];
+  }> = [
+    {
+      col: 'name',
+      patterns: [
+        /\bpatient\s*name\s*(?:is)?\b/gi,
+        /\bpatient\s*peru\b/gi,
+        /\brogi\s*peru\b/gi,
+        /\bmariz\s*ka\s*naam\b/gi,
+        /\bpatient\b/gi,
+        /\bname\s*(?:is)?\b/gi,
+        /\bperu\s*(?:is)?\b/gi,
+        /\bnaam\s*(?:hai)?\b/gi,
+        /\bpeyar\b/gi,
+        /\bhesaru\b/gi,
+        /పేషెంట్\s*నేమ్/g,
+        /పేషెంట్\s*పేరు/g,
+        /పేరు/g,
+        /నేమ్/g,
+        /నేం/g,
+        /पेशेंट\s*नेम/g,
+        /पेशेंट\s*नाम/g,
+        /नेम/g,
+        /नाम/g,
+      ],
+    },
+    {
+      col: 'mobile',
+      patterns: [
+        /\bmobile\s*number\s*(?:is)?\b/gi,
+        /\bphone\s*number\s*(?:is)?\b/gi,
+        /\bcontact\s*number\b/gi,
+        /\bmobile\s*no\b/gi,
+        /\bphone\s*no\b/gi,
+        /\bcell\s*number\b/gi,
+        /\bmobile\b/gi,
+        /\bphone\b/gi,
+        /\bcell\b/gi,
+        /\bcontact\b/gi,
+        /\bnumber\s*(?:is)?\b/gi,
+        /మొబైల్\s*నెంబర్/g,
+        /మొబైల్\s*నంబర్/g,
+        /మొబైల్/g,
+        /ఫోన్\s*నెంబర్/g,
+        /ఫోన్/g,
+        /నెంబర్/g,
+        /నెంబరు/g,
+        /నంబర్/g,
+        /నంబరు/g,
+        /मोबाइल\s*नंबर/g,
+        /मोबाइल/g,
+        /फोन\s*नंबर/g,
+        /फोन/g,
+        /नंबर/g,
+      ],
+    },
+    {
+      col: 'age',
+      patterns: [
+        /\bage\s*(?:is)?\b/gi,
+        /\bvayasu\s*(?:is)?\b/gi,
+        /\bvayassu\b/gi,
+        /\bvayas\b/gi,
+        /\bumar\s*(?:hai)?\b/gi,
+        /\baayu\b/gi,
+        /ఏజ్/g,
+        /ఏజీ/g,
+        /ఎజ్/g,
+        /వయసు/g,
+        /వయస్సు/g,
+        /వయస్/g,
+        /एज/g,
+        /उम्र/g,
+        /आयु/g,
+      ],
+    },
+    {
+      col: 'symptoms',
+      patterns: [
+        /\bsymptoms\s*(?:are|is)?\b/gi,
+        /\bsymptom\s*(?:is)?\b/gi,
+        /\bproblem\s*(?:is)?\b/gi,
+        /\bissue\s*(?:is)?\b/gi,
+        /\blakshanalu\b/gi,
+        /\blakshanam\b/gi,
+        /\blakshan\b/gi,
+        /\btakleef\b/gi,
+        /సింప్టమ్స్/g,
+        /సింప్టం/g,
+        /లక్షణాలు/g,
+        /లక్షణం/g,
+        /సమస్య/g,
+        /सिम्पटम्स/g,
+        /सिम्टम्स/g,
+        /सिम्प्टम/g,
+        /लक्षण/g,
+        /समस्या/g,
+      ],
+    },
+    {
+      col: 'action',
+      patterns: [
+        /\baction\s*referral\b/gi,
+        /\baction\s*(?:taken)?\b/gi,
+        /\breferral\b/gi,
+        /\btreatment\b/gi,
+        /\bcharya\b/gi,
+        /\bkaryavahi\b/gi,
+        /చర్య/g,
+        /రెఫరల్/g,
+        /చికిత్స/g,
+        /कार्रवाई/g,
+        /इलाज/g,
+        /उपचार/g,
+      ],
+    },
+    {
+      col: 'priority',
+      patterns: [
+        /\bpriority\s*(?:is)?\b/gi,
+        /\brisk\s*(?:level|status)?\b/gi,
+        /\bstatus\s*(?:is)?\b/gi,
+        /\bprayariti\b/gi,
+        /\bprathamikta\b/gi,
+        /ప్రయారిటీ/g,
+        /రిస్క్/g,
+        /స్థితి/g,
+        /प्राथमिकता/g,
+      ],
+    },
+  ];
+
+  // Find all keyword matches in normalized string
+  const rawMatches: Array<{
+    col: 'name' | 'mobile' | 'age' | 'symptoms' | 'action' | 'priority';
+    startIndex: number;
+    endIndex: number;
+    matchedText: string;
+  }> = [];
+
+  for (const def of columnDefs) {
+    for (const pat of def.patterns) {
+      let m: RegExpExecArray | null;
+      const regex = new RegExp(pat.source, pat.flags || 'g');
+      while ((m = regex.exec(normalized)) !== null) {
+        rawMatches.push({
+          col: def.col,
+          startIndex: m.index,
+          endIndex: m.index + m[0].length,
+          matchedText: m[0],
+        });
+      }
+    }
+  }
+
+  // Sort matches by start index; prefer longer match on ties
+  rawMatches.sort((a, b) => {
+    if (a.startIndex !== b.startIndex) return a.startIndex - b.startIndex;
+    return b.matchedText.length - a.matchedText.length;
+  });
+
+  // Filter overlapping matches
+  const nonOverlapping: typeof rawMatches = [];
+  for (const m of rawMatches) {
+    const overlaps = nonOverlapping.some(
+      (existing) => Math.max(existing.startIndex, m.startIndex) < Math.min(existing.endIndex, m.endIndex)
+    );
+    if (!overlaps) {
+      nonOverlapping.push(m);
+    }
+  }
+  nonOverlapping.sort((a, b) => a.startIndex - b.startIndex);
+
+  const result: KeyValueSegmentResult = {
+    spokenColumns: [],
+  };
+
+  const cleanNameToken = (val: string): string => {
+    if (!val) return '';
+    let s = val
+      .replace(/\d+/g, ' ')
+      .replace(/\b(?:is|was|the|named|called|ani|ane|ante|garu|gaaru|ji|ki|ka|ke|ko|lo|unaru|undi|hai|ahe|house|inti|veedu|ghar|mane|bari|makaan|number|no|num|nelala|nelalu|tingalu|mahine|months|month)\b/gi, ' ')
+      .replace(/[.,!?;:]/g, ' ');
+    const scriptFillers = [
+      'గారు', 'అనే', 'అని', 'యొక్క', 'జీ', 'का', 'की', 'के', 'है',
+      'నేమ్', 'నేం', 'పేరు', 'ఏజ్', 'ఏజీ', 'ఎజ్', 'వయసు', 'వయస్సు', 'మొబైల్', 'నెంబర్', 'నంబర్', 'ఫోన్', 'సింప్టమ్స్',
+      'नेम', 'नाम', 'एज', 'उम्र', 'मोबाइल', 'नंबर', 'सिम्पटम्स', 'लक्षण'
+    ];
+    for (const f of scriptFillers) {
+      s = s.split(f).join(' ');
+    }
+    s = s.replace(/[^a-zA-Z\u0C00-\u0C7F\u0900-\u097F\u0B80-\u0BFF\u0C80-\u0CFF\s]/g, ' ').trim();
+    s = s.replace(/\s+/g, ' ').trim();
+    if (s.length < 2 || isBlacklistedNameToken(s)) return '';
+    return formatTitleCaseName(s);
+  };
+
+  // If text precedes the first column keyword and no explicit name keyword matched, treat leading text as patientName
+  if (nonOverlapping.length > 0 && nonOverlapping[0].startIndex > 0) {
+    const leading = normalized.substring(0, nonOverlapping[0].startIndex).trim();
+    const hasNameMarker = nonOverlapping.some((m) => m.col === 'name');
+    if (!hasNameMarker && leading) {
+      const cleanedLead = cleanNameToken(leading);
+      if (cleanedLead && cleanedLead.toLowerCase() !== 'beneficiary') {
+        result.patientName = cleanedLead;
+        result.spokenColumns.push('name');
+      }
+    }
+  }
+
+  // Extract each segment
+  for (let i = 0; i < nonOverlapping.length; i++) {
+    const cur = nonOverlapping[i];
+    const segStart = cur.endIndex;
+    const segEnd = i + 1 < nonOverlapping.length ? nonOverlapping[i + 1].startIndex : normalized.length;
+    const rawSegVal = normalized.substring(segStart, segEnd).trim();
+
+    switch (cur.col) {
+      case 'name': {
+        let cleaned = cleanNameToken(rawSegVal);
+        if (!cleaned) {
+          // Check preceding text for suffix pattern: e.g. "రవి పేరు", "8643543210 రవి పేరు"
+          const prevStart = i > 0 ? nonOverlapping[i - 1].endIndex : 0;
+          const prevText = normalized.substring(prevStart, cur.startIndex).trim();
+          if (prevText) {
+            const digits = prevText.replace(/\D/g, '');
+            if (digits.length >= 6 && !result.mobileNumber) {
+              result.mobileNumber = digits;
+              if (!result.spokenColumns.includes('mobile')) result.spokenColumns.push('mobile');
+            }
+            cleaned = cleanNameToken(prevText.replace(/\d+/g, ' '));
+          }
+        }
+        if (cleaned && cleaned.toLowerCase() !== 'beneficiary') {
+          result.patientName = cleaned;
+          if (!result.spokenColumns.includes('name')) result.spokenColumns.push('name');
+        }
+        break;
+      }
+      case 'mobile': {
+        const digits = rawSegVal.replace(/\D/g, '');
+        if (digits.length >= 6) {
+          result.mobileNumber = digits;
+          if (!result.spokenColumns.includes('mobile')) result.spokenColumns.push('mobile');
+        } else {
+          const m = normalized.match(/\b\d{6,15}\b/);
+          if (m) {
+            result.mobileNumber = m[0];
+            if (!result.spokenColumns.includes('mobile')) result.spokenColumns.push('mobile');
+          }
+        }
+        break;
+      }
+      case 'age': {
+        const m = rawSegVal.match(/\b([1-9][0-9]?|1[01][0-9]|120)\b/);
+        if (m) {
+          result.age = m[1];
+          if (!result.spokenColumns.includes('age')) result.spokenColumns.push('age');
+        } else {
+          const anyNum = rawSegVal.match(/\d+/);
+          if (anyNum) {
+            const n = parseInt(anyNum[0], 10);
+            if (n >= 1 && n <= 120) {
+              result.age = String(n);
+              if (!result.spokenColumns.includes('age')) result.spokenColumns.push('age');
+            }
+          }
+        }
+        break;
+      }
+      case 'symptoms': {
+        if (rawSegVal) {
+          const std = standardizeSymptoms(rawSegVal);
+          result.symptoms = std !== 'Routine community health checkup' ? std : rawSegVal;
+          if (!result.spokenColumns.includes('symptoms')) result.spokenColumns.push('symptoms');
+        }
+        break;
+      }
+      case 'action': {
+        if (rawSegVal) {
+          result.action = standardizeAction(rawSegVal);
+          if (!result.spokenColumns.includes('action')) result.spokenColumns.push('action');
+        }
+        break;
+      }
+      case 'priority': {
+        const lowerP = rawSegVal.toLowerCase();
+        if (lowerP.includes('high') || lowerP.includes('urgent') || lowerP.includes('emergency')) {
+          result.priority = 'HIGH RISK';
+          if (!result.spokenColumns.includes('priority')) result.spokenColumns.push('priority');
+        } else if (lowerP.includes('routine') || lowerP.includes('normal')) {
+          result.priority = 'ROUTINE';
+          if (!result.spokenColumns.includes('priority')) result.spokenColumns.push('priority');
+        }
+        break;
+      }
+    }
+  }
+
+  // Auto-escalate priority if critical symptoms detected
+  if (result.symptoms && result.priority !== 'HIGH RISK') {
+    const autoPriority = assessRiskPriority(transcript, result.symptoms);
+    if (autoPriority === 'HIGH RISK') {
+      result.priority = 'HIGH RISK';
+      if (!result.spokenColumns.includes('priority')) result.spokenColumns.push('priority');
+    }
+  }
+
+  return result;
 }
 
 /**
@@ -851,57 +1497,108 @@ export function parseVoiceInput(
   transcript: string,
   referenceDate: string = '2026-11-28'
 ): ParsedVoiceResult {
-  const clean = transcript.trim();
+  // Normalize Telugu/Indic digits, spoken number words, and collapse spaces
+  const clean = normalizeSpokenNumbers(transcript.trim());
+
+  let result: ParsedVoiceResult;
 
   // Intent 0: GREETING_CHAT (Conversational Greetings & Small Talk)
   if (isGreetingIntent(clean)) {
-    return {
+    result = {
       mode: 'GREETING_CHAT',
       summary: 'Conversational Greeting',
     };
-  }
-
-  // Intent 3: EXPORT_EXCEL (Touchless Excel Download)
-  if (isExcelExportIntent(clean)) {
-    return {
+  } else if (isExcelExportIntent(clean)) {
+    // Intent 3: EXPORT_EXCEL (Touchless Excel Download)
+    result = {
       mode: 'EXPORT_EXCEL',
       summary: 'Exporting Excel sheet',
     };
-  }
-
-  // Intent 2: QUERY_DATE_RECORDS (Touchless Date Selection & Lookup)
-  if (isDateQueryIntent(clean, referenceDate)) {
+  } else if (isDateQueryIntent(clean, referenceDate)) {
+    // Intent 2: QUERY_DATE_RECORDS (Touchless Date Selection & Lookup)
     const dateInfo = normalizeSpokenDate(clean, referenceDate);
     const targetDate = dateInfo ? dateInfo.date : referenceDate;
-    return {
+    result = {
       mode: 'QUERY_DATE_RECORDS',
       targetDate,
       rawDateQuery: dateInfo?.raw || 'selected date',
       summary: `Showing records for ${targetDate}`,
     };
-  }
-
-  // Intent 1A: OPEN_RECORDS (Touchless Tab Switching to Records)
-  if (isOpenRecordsIntent(clean)) {
-    return {
+  } else if (isOpenRecordsIntent(clean)) {
+    // Intent 1A: OPEN_RECORDS (Touchless Tab Switching to Records)
+    result = {
       mode: 'OPEN_RECORDS',
       summary: 'Opening records screen',
     };
-  }
-
-  // Intent 1B: OPEN_VOICE (Touchless Return to Voice Studio)
-  if (isOpenVoiceIntent(clean)) {
-    return {
+  } else if (isOpenVoiceIntent(clean)) {
+    // Intent 1B: OPEN_VOICE (Touchless Return to Voice Studio)
+    result = {
       mode: 'OPEN_VOICE',
       summary: 'Opening voice screen',
     };
+  } else {
+    // Key-Value (<Column> <Value>) Voice Parser
+    const kv = parseKeyValueVoiceInput(clean);
+    if (kv.spokenColumns.length > 0) {
+      const isEdit = isVoiceEditIntent(clean);
+      const resolvedName = kv.patientName || (isEdit ? extractPatientName(clean) : undefined);
+      const resolvedMobile = kv.mobileNumber || (isEdit ? extractMobileNumber(clean) : undefined);
+      const computedPriority = kv.priority || assessRiskPriority(clean, kv.symptoms || clean);
+
+      result = {
+        mode: isEdit ? 'EDIT_VISIT' : 'ADD_VISIT',
+        targetName: resolvedName,
+        targetMobile: resolvedMobile !== '—' ? resolvedMobile : undefined,
+        summary: resolvedName ? `Patient: ${resolvedName}` : 'Patient details',
+        record: {
+          patientName: resolvedName || 'Beneficiary',
+          mobileNumber: resolvedMobile && resolvedMobile !== '—' ? resolvedMobile : '—',
+          age: kv.age || '—',
+          symptoms: kv.symptoms || 'Routine community health checkup',
+          action: kv.action || 'Provided health guidance & scheduled follow-up',
+          priority: computedPriority,
+        },
+        spokenColumns: kv.spokenColumns,
+      };
+    } else if (isVoiceEditIntent(clean)) {
+      // Compound Voice Edit (Patient Name + Mobile Number)
+      result = parseCompoundEdit(clean);
+    } else {
+      // Default: Add Patient Visit
+      result = parseAddVisit(clean);
+    }
   }
 
-  // Compound Voice Edit (Patient Name + Mobile Number)
-  if (isVoiceEditIntent(clean)) {
-    return parseCompoundEdit(clean);
-  }
+  // Populate compatibility fields for audit test suite & legacy consumers
+  const houseMatch =
+    transcript.match(/\b(?:house|inti|veedu|ghar|mane|bari|makaan)\s*(?:number|no|num)?\s*(\d+)\b/i) ||
+    transcript.match(/\b(?:house|inti|veedu|ghar|mane|bari|makaan)?\s*(?:number|no|num)\s*(\d+)\b/i);
+  const houseNo = houseMatch ? `House ${houseMatch[1]}` : 'House —';
+  const lowerRaw = transcript.toLowerCase();
+  const category =
+    lowerRaw.includes('garbhini') || lowerRaw.includes('pregnant') || lowerRaw.includes('anc') || lowerRaw.includes('maternal')
+      ? 'Maternal (ANC)'
+      : lowerRaw.includes('bp') || lowerRaw.includes('sugar') || lowerRaw.includes('diabetes') || lowerRaw.includes('blood pressure')
+      ? 'NCD / BP-Sugar'
+      : 'General Visit';
 
-  // Default: Add Patient Visit
-  return parseAddVisit(clean);
+  const computedPrio = assessRiskPriority(transcript, result.record?.symptoms || transcript);
+  const prio = computedPrio === 'HIGH RISK' ? 'HIGH RISK' : (lowerRaw.includes('routine') || category === 'NCD / BP-Sugar' ? 'Routine' : computedPrio);
+
+  const resolvedPatient = result.targetName || (result.record?.patientName !== 'Beneficiary' ? result.record?.patientName : '') || extractPatientName(transcript);
+  const resolvedAge = (result.record?.age && result.record.age !== '—') ? result.record.age : extractAge(transcript);
+
+  result.targetQuery = resolvedPatient;
+  result.visitData = {
+    patientName: resolvedPatient,
+    houseNo,
+    age: resolvedAge !== '—' ? resolvedAge : '—',
+    category,
+    priority: prio,
+    mobileNumber: result.record?.mobileNumber,
+    symptoms: result.record?.symptoms,
+    action: result.record?.action,
+  };
+
+  return result;
 }

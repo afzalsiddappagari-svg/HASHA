@@ -49,6 +49,16 @@ export interface TurnContext {
     mobileNumber?: string;
     updates: any;
   }) => Promise<{ found: boolean; record?: any }>;
+  onSaveOrUpdateRecord?: (params: {
+    patientName?: string;
+    mobileNumber?: string;
+    age?: string;
+    symptoms?: string;
+    action?: string;
+    priority?: 'HIGH RISK' | 'ROUTINE';
+    spokenColumns?: Array<'name' | 'mobile' | 'age' | 'symptoms' | 'action' | 'priority'>;
+    date?: string;
+  }) => Promise<{ actionType: 'updated' | 'created'; record: any }>;
   onExportExcel?: () => void;
   onRegisterHelper?: (payload: any) => Promise<boolean>;
   onSpeechStart?: () => void;
@@ -70,6 +80,7 @@ export async function handleConversationalTurn(ctx: TurnContext): Promise<Conver
     onSetDate,
     onAddRecord,
     onCompoundUpdate,
+    onSaveOrUpdateRecord,
     onExportExcel,
     onRegisterHelper,
     onSpeechStart,
@@ -78,7 +89,34 @@ export async function handleConversationalTurn(ctx: TurnContext): Promise<Conver
 
   const trimmed = rawTranscript.trim();
   const lower = trimmed.toLowerCase();
-  const { lang, bcp47 } = detectSpokenLanguage(trimmed);
+
+  const langCodeToName: Record<string, string> = {
+    'te-IN': 'Telugu',
+    'hi-IN': 'Hindi',
+    'en-IN': 'English',
+    'ta-IN': 'Tamil',
+    'kn-IN': 'Kannada',
+    'bn-IN': 'Bengali',
+    'mr-IN': 'Marathi',
+    Telugu: 'Telugu',
+    Hindi: 'Hindi',
+    English: 'English',
+    Tamil: 'Tamil',
+    Kannada: 'Kannada',
+    Bengali: 'Bengali',
+    Marathi: 'Marathi',
+  };
+
+  const prefCode = ctx.registeredHelper?.primaryLang || ctx.registeredHelper?.preferredLang;
+  const prefLang = prefCode ? (langCodeToName[prefCode] || 'Telugu') : undefined;
+  const prefBcp47 = prefCode && prefCode.includes('-') ? prefCode : (
+    Object.entries(langCodeToName).find(([c, n]) => n.toLowerCase() === (prefCode || '').toLowerCase() && c.includes('-'))?.[0] || 'te-IN'
+  );
+
+  const detected = detectSpokenLanguage(trimmed);
+  const lang = prefLang || detected.lang;
+  const bcp47 = prefBcp47 || detected.bcp47;
+
   const cleanHelper = (helperName || 'Padma').trim().split(/\s+/)[0] || 'Padma';
 
   const speak = (text: string) => {
@@ -496,96 +534,155 @@ export async function handleConversationalTurn(ctx: TurnContext): Promise<Conver
   }
 
   // =========================================================================
-  // 9. PATIENT ENTRY OR COMPOUND EDIT VIA VOICE PARSER
+  // 9. PATIENT ENTRY OR COMPOUND EDIT (AUTO-MATCH UPDATE OR AUTO-ADD NEW)
   // =========================================================================
-  if (parsedInput.mode === 'EDIT_VISIT' && onCompoundUpdate) {
-    const targetPatient = parsedInput.targetName || parsedInput.record?.patientName || 'Patient';
-    const targetMobile = parsedInput.targetMobile || parsedInput.record?.mobileNumber;
+  const isPatientRecordIntent =
+    parsedInput.mode === 'EDIT_VISIT' ||
+    parsedInput.mode === 'ADD_VISIT' ||
+    Boolean(parsedInput.record && parsedInput.record.patientName) ||
+    Boolean(parsedInput.spokenColumns && parsedInput.spokenColumns.length > 0);
 
-    const editRes = await onCompoundUpdate({
-      patientName: targetPatient,
-      mobileNumber: targetMobile,
-      updates: parsedInput.record || {},
-    });
+  if (isPatientRecordIntent) {
+    const rawTarget =
+      parsedInput.targetName ||
+      parsedInput.record?.patientName ||
+      '';
+    const targetPatient =
+      rawTarget && rawTarget !== 'Beneficiary' ? rawTarget : '';
+    const targetMobile =
+      parsedInput.targetMobile ||
+      (parsedInput.record?.mobileNumber !== '—' ? parsedInput.record?.mobileNumber : undefined);
+    const spokenCols = parsedInput.spokenColumns || [];
+
+    let actionType: 'updated' | 'created' = 'created';
+    let affectedRecord: any = null;
+
+    if (onSaveOrUpdateRecord) {
+      const saveRes = await onSaveOrUpdateRecord({
+        patientName: targetPatient || undefined,
+        mobileNumber: targetMobile,
+        age: parsedInput.record?.age !== '—' ? parsedInput.record?.age : undefined,
+        symptoms: parsedInput.record?.symptoms,
+        action: parsedInput.record?.action,
+        priority: parsedInput.record?.priority,
+        spokenColumns: spokenCols,
+        date: selectedDate,
+      });
+      actionType = saveRes.actionType;
+      affectedRecord = saveRes.record;
+    } else {
+      // Legacy fallback
+      const cleanedUpdates: Record<string, any> = {};
+      if (parsedInput.record) {
+        if (parsedInput.record.age && parsedInput.record.age !== '—') cleanedUpdates.age = parsedInput.record.age;
+        if (parsedInput.record.mobileNumber && parsedInput.record.mobileNumber !== '—') cleanedUpdates.mobileNumber = parsedInput.record.mobileNumber;
+        if (parsedInput.record.symptoms && parsedInput.record.symptoms.trim()) cleanedUpdates.symptoms = parsedInput.record.symptoms;
+        if (parsedInput.record.action && parsedInput.record.action.trim()) cleanedUpdates.action = parsedInput.record.action;
+        if (parsedInput.record.priority) cleanedUpdates.priority = parsedInput.record.priority;
+      }
+
+      let isUpdated = false;
+      const hasSearchableMobile = Boolean(targetMobile && targetMobile !== '—' && targetMobile.replace(/\D/g, '').length >= 6);
+      const hasSearchableName = Boolean(targetPatient && targetPatient !== 'Beneficiary');
+
+      if (onCompoundUpdate && (hasSearchableMobile || hasSearchableName)) {
+        const editRes = await onCompoundUpdate({
+          patientName: hasSearchableName ? targetPatient : undefined,
+          mobileNumber: hasSearchableMobile ? targetMobile : undefined,
+          updates: cleanedUpdates,
+        });
+        if (editRes.found) {
+          isUpdated = true;
+          affectedRecord = editRes.record;
+        }
+      }
+
+      if (isUpdated) {
+        actionType = 'updated';
+      } else {
+        actionType = 'created';
+        const recordToAdd = parsedInput.record || {
+          patientName: targetPatient || 'Beneficiary',
+          mobileNumber: targetMobile || '—',
+          age: '—',
+          symptoms: 'Routine community health checkup',
+          action: 'Provided health guidance & scheduled follow-up',
+          priority: 'ROUTINE',
+        };
+        if (onAddRecord) {
+          await onAddRecord(recordToAdd);
+        }
+        affectedRecord = recordToAdd;
+      }
+    }
+
+    const recName = affectedRecord?.patientName || targetPatient || 'Patient';
+    const recAge = (affectedRecord?.age && affectedRecord.age !== '—') ? affectedRecord.age : parsedInput.record?.age;
+    const recMobile = (affectedRecord?.mobileNumber && affectedRecord.mobileNumber !== '—') ? affectedRecord.mobileNumber : targetMobile;
+
+    const details: string[] = [];
+    if (recAge && recAge !== '—') details.push(`age ${recAge}`);
+    if (recMobile && recMobile !== '—') details.push(`mobile ${recMobile}`);
+    const detailsSuffix = details.length > 0 ? `, ${details.join(', ')}` : '';
 
     let reply = '';
-    if (editRes.found) {
+    if (actionType === 'updated') {
       switch (lang) {
         case 'Telugu':
-          reply = `${cleanHelper} గారు, ${targetPatient} వివరాలు మార్చాను.`;
+          reply = `${recName} వివరాలు అప్డేట్ అయ్యాయి, ${cleanHelper} గారు.`;
           break;
         case 'Hindi':
-          reply = `${cleanHelper} जी, ${targetPatient} का रिकॉर्ड अपडेट कर दिया है।`;
+          reply = `${recName} का रिकॉर्ड अपडेट हो गया, ${cleanHelper} जी।`;
           break;
         case 'Tamil':
-          reply = `${cleanHelper} அவர்களே, ${targetPatient} விவரங்கள் புதுப்பிக்கப்பட்டன.`;
+          reply = `${recName} விவரங்கள் புதுப்பிக்கப்பட்டன, ${cleanHelper} அவர்களே.`;
           break;
         case 'Kannada':
-          reply = `${cleanHelper} ಅವರೇ, ${targetPatient} ದಾಖಲೆ ನವೀಕರಿಸಲಾಗಿದೆ.`;
+          reply = `${recName} ವಿವರಗಳು ನವೀಕರಿಸಲಾಗಿದೆ, ${cleanHelper} ಅವರೇ.`;
+          break;
+        case 'Bengali':
+          reply = `${recName}-এর রেকর্ড আপডেট হয়েছে, ${cleanHelper} দিদি।`;
+          break;
+        case 'Marathi':
+          reply = `${recName} यांची नोंद अपडेट झाली, ${cleanHelper} ताई।`;
           break;
         default:
-          reply = `${cleanHelper} garu, updated records for ${targetPatient}.`;
+          reply = `Updated ${recName}${detailsSuffix}.`;
           break;
       }
     } else {
       switch (lang) {
         case 'Telugu':
-          reply = `${cleanHelper} గారు, ${targetPatient} రికార్డు దొరకలేదు.`;
+          reply = `${recName} రికార్డ్ సేవ్ అయింది, ${cleanHelper} గారు.`;
           break;
         case 'Hindi':
-          reply = `${cleanHelper} जी, ${targetPatient} का रिकॉर्ड नहीं मिला।`;
+          reply = `${recName} का नया रिकॉर्ड सेव हो गया, ${cleanHelper} जी।`;
+          break;
+        case 'Tamil':
+          reply = `${recName} புதிய பதிவு சேமிக்கப்பட்டது, ${cleanHelper} அவர்களே.`;
+          break;
+        case 'Kannada':
+          reply = `${recName} ಹೊಸ ದಾಖಲೆ ಉಳಿಸಲಾಗಿದೆ, ${cleanHelper} ಅವರೇ.`;
+          break;
+        case 'Bengali':
+          reply = `${recName}-এর নতুন রেকর্ড সংরক্ষিত হয়েছে, ${cleanHelper} দিদি।`;
+          break;
+        case 'Marathi':
+          reply = `${recName} यांची नवीन नोंद सेव्ह झाली, ${cleanHelper} ताई।`;
           break;
         default:
-          reply = `${cleanHelper} garu, could not find existing record for ${targetPatient}.`;
+          reply = `Saved ${recName}${detailsSuffix}.`;
           break;
       }
     }
 
     speak(reply);
     return {
-      intent: 'RECORD_UPDATED',
+      intent: actionType === 'updated' ? 'RECORD_UPDATED' : 'RECORD_SAVED',
       replyText: reply,
       detectedLang: lang,
       bcp47,
-      patientName: targetPatient,
-    };
-  }
-
-  // Standard patient row addition
-  if (parsedInput.record?.patientName && onAddRecord) {
-    const targetPatient = parsedInput.record.patientName;
-    const success = await onAddRecord(parsedInput.record);
-
-    let reply = '';
-    if (success) {
-      switch (lang) {
-        case 'Telugu':
-          reply = `${cleanHelper} గారు, ${targetPatient} వివరాలు సేవ్ చేశాను.`;
-          break;
-        case 'Hindi':
-          reply = `${cleanHelper} जी, ${targetPatient} का रिकॉर्ड दर्ज कर लिया है।`;
-          break;
-        case 'Tamil':
-          reply = `${cleanHelper} அவர்களே, ${targetPatient} விவரங்கள் பதிவு செய்யப்பட்டன.`;
-          break;
-        case 'Kannada':
-          reply = `${cleanHelper} ಅವರೇ, ${targetPatient} ದಾಖಲೆಯನ್ನು ಉಳಿಸಲಾಗಿದೆ.`;
-          break;
-        default:
-          reply = `${cleanHelper} garu, saved patient record for ${targetPatient}.`;
-          break;
-      }
-    } else {
-      reply = `${cleanHelper} garu, please repeat patient details.`;
-    }
-
-    speak(reply);
-    return {
-      intent: 'RECORD_SAVED',
-      replyText: reply,
-      detectedLang: lang,
-      bcp47,
-      patientName: targetPatient,
+      patientName: recName,
     };
   }
 

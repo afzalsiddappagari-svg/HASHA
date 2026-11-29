@@ -138,8 +138,8 @@ export default function AndroidLoginScreen() {
             {
               transform: [{ scale: pulseAnim }],
               opacity: opacityAnim,
-              backgroundColor: isSpeaking ? '#0284C720' : '#0F766E20',
-              borderColor: isSpeaking ? '#0284C7' : '#0F766E',
+              backgroundColor: isSpeaking ? '#BE386320' : '#D84B7820',
+              borderColor: isSpeaking ? '#BE3863' : '#D84B78',
             },
           ]}
         />
@@ -149,14 +149,14 @@ export default function AndroidLoginScreen() {
             {
               transform: [{ scale: pulseAnim }],
               opacity: opacityAnim,
-              backgroundColor: isSpeaking ? '#0284C735' : '#0F766E35',
+              backgroundColor: isSpeaking ? '#BE386335' : '#D84B7835',
             },
           ]}
         />
         <View
           style={[
             styles.orbCore,
-            { backgroundColor: isSpeaking ? '#0284C7' : '#0F766E' },
+            { backgroundColor: isSpeaking ? '#BE3863' : '#D84B78' },
           ]}
         >
           <Ionicons
@@ -176,17 +176,17 @@ export default function AndroidLoginScreen() {
       {!isRegistered ? (
         <View style={styles.fieldsCard}>
           <View style={styles.fieldRow}>
-            <Ionicons name="person-outline" size={16} color="#0F766E" />
+            <Ionicons name="person-outline" size={16} color="#D84B78" />
             <Text style={styles.fieldLabel}>Name:</Text>
             <Text style={styles.fieldValue}>{spokenName || 'Speak Name'}</Text>
           </View>
           <View style={styles.fieldRow}>
-            <Ionicons name="card-outline" size={16} color="#0F766E" />
+            <Ionicons name="card-outline" size={16} color="#D84B78" />
             <Text style={styles.fieldLabel}>ID:</Text>
             <Text style={styles.fieldValue}>{spokenId || 'Speak Unique ID'}</Text>
           </View>
           <View style={styles.fieldRow}>
-            <Ionicons name="call-outline" size={16} color="#0F766E" />
+            <Ionicons name="call-outline" size={16} color="#D84B78" />
             <Text style={styles.fieldLabel}>Mobile:</Text>
             <Text style={styles.fieldValue}>{spokenMobile || 'Speak Mobile'}</Text>
           </View>
@@ -206,7 +206,7 @@ export default function AndroidLoginScreen() {
 const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFF8FA',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 32,
@@ -219,7 +219,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#2D1B22',
     textAlign: 'center',
     marginBottom: 8,
   },
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
     borderRadius: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#0F766E',
+    shadowColor: '#D84B78',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
     shadowRadius: 12,
@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
   statusCaption: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#0F766E',
+    color: '#D84B78',
     textAlign: 'center',
     marginBottom: 18,
   },
@@ -268,10 +268,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#F3DCE3',
     padding: 16,
     gap: 12,
-    shadowColor: '#0F172A',
+    shadowColor: '#2D1B22',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 8,
@@ -285,18 +285,18 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#64748B',
+    color: '#7A5C67',
     width: 50,
   },
   fieldValue: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#2D1B22',
     flex: 1,
   },
   returningNotice: {
     fontSize: 13,
-    color: '#334155',
+    color: '#2D1B22',
     lineHeight: 20,
     textAlign: 'center',
   },

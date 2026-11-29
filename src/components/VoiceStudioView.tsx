@@ -1,9 +1,9 @@
 // Clean Voice-Only Studio View for HASHA (Web & Universal)
-// Pure Ambient Medical Teal (#0F766E) Voice Orb • Live AI Subtitles
-// Zero Text Boxes • Zero "Save / Update" Buttons • Zero Quick-Test Chips
+// Interactive Warm Rose Berry (#D84B78) "Tap to Speak" Mic Button • Live Spoken Transcript Preview
+// Direct Patient Record Update & Creation • Zero Text Boxes • Zero "Save / Update" Buttons
 
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated } from 'react-native';
+import { View, Text, StyleSheet, Animated, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useHashaStore } from '../store/useHashaStore';
 import { useVoiceEngine } from '../hooks/useVoiceEngine.web';
@@ -18,6 +18,8 @@ export const VoiceStudioView: React.FC = () => {
     statusMessage,
     liveTranscript,
     lastReply,
+    startListening,
+    stopListening,
   } = voiceEngine;
 
   const helperName = registeredHelper?.fullName || 'Padma';
@@ -66,64 +68,85 @@ export const VoiceStudioView: React.FC = () => {
       {/* Top Helper Salutation */}
       <View style={styles.headerArea}>
         <Text style={styles.salutationText}>
-          {isSpeaking ? 'AI Speaking' : 'Hands-Free Voice Active'}
+          {isSpeaking ? 'AI Speaking' : isListening ? 'Listening' : 'Voice Assistant'}
         </Text>
-        <Text style={styles.helperSub}>{helperName} garu • Continuous Voice Assistant</Text>
+        <Text style={styles.helperSub}>{helperName} garu • Health Assistant</Text>
       </View>
 
-      {/* Pure Ambient Breathing Voice Orb (Centered Medical Teal #0F766E) */}
-      <View style={styles.orbContainer}>
-        {/* Outer Aura Ring */}
-        <Animated.View
-          style={[
-            styles.auraOuter,
-            {
-              transform: [{ scale: pulseAnim }],
-              opacity: opacityAnim,
-              backgroundColor: isSpeaking ? '#0284C720' : '#0F766E20',
-              borderColor: isSpeaking ? '#0284C7' : '#0F766E',
-            },
-          ]}
-        />
-        {/* Middle Aura Ring */}
-        <Animated.View
-          style={[
-            styles.auraMiddle,
-            {
-              transform: [{ scale: pulseAnim }],
-              opacity: opacityAnim,
-              backgroundColor: isSpeaking ? '#0284C735' : '#0F766E35',
-            },
-          ]}
-        />
-        {/* Core Voice Orb */}
-        <View
-          style={[
-            styles.orbCore,
-            { backgroundColor: isSpeaking ? '#0284C7' : '#0F766E' },
-          ]}
-        >
-          <Ionicons
-            name={isSpeaking ? 'volume-high' : 'mic'}
-            size={40}
-            color="#FFFFFF"
+      {/* Interactive Warm Rose Berry (#D84B78) Tap-to-Speak Mic Orb */}
+      <View style={styles.orbWrapper}>
+        <View style={styles.orbContainer}>
+          {/* Outer Aura Ring */}
+          <Animated.View
+            style={[
+              styles.auraOuter,
+              {
+                transform: [{ scale: pulseAnim }],
+                opacity: opacityAnim,
+                backgroundColor: isSpeaking ? '#BE386320' : '#D84B7820',
+                borderColor: isSpeaking ? '#BE3863' : '#D84B78',
+              },
+            ]}
           />
+          {/* Middle Aura Ring */}
+          <Animated.View
+            style={[
+              styles.auraMiddle,
+              {
+                transform: [{ scale: pulseAnim }],
+                opacity: opacityAnim,
+                backgroundColor: isSpeaking ? '#BE386335' : '#D84B7835',
+              },
+            ]}
+          />
+          {/* Core Interactive Mic Button */}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => {
+              if (isListening) {
+                stopListening();
+              } else {
+                startListening();
+              }
+            }}
+            disabled={isSpeaking}
+            style={[
+              styles.orbCore,
+              { backgroundColor: isSpeaking ? '#BE3863' : '#D84B78' },
+            ]}
+            accessibilityLabel={isListening ? 'Tap to Stop' : 'Tap to Speak'}
+            accessibilityRole="button"
+          >
+            <Ionicons
+              name={isSpeaking ? 'volume-high' : isListening ? 'mic' : 'mic'}
+              size={44}
+              color="#FFFFFF"
+            />
+          </TouchableOpacity>
         </View>
+
+        {/* Clear "Tap to Speak" / "Listening... Tap to Stop" Prompt Label */}
+        <Text style={[styles.tapPromptText, isListening && styles.tapPromptActive]}>
+          {isSpeaking
+            ? 'Speaking...'
+            : isListening
+            ? 'Listening... Tap to Stop'
+            : 'Tap to Speak'}
+        </Text>
       </View>
 
-      {/* Live AI Subtitle & Status Box */}
+      {/* Live AI Subtitle & Spoken Transcript Preview Box */}
       <View style={styles.statusBox}>
-        <Text style={styles.statusTitle}>
-          {isSpeaking ? 'Speaking...' : isListening ? 'Listening...' : statusMessage}
-        </Text>
-
         {liveTranscript ? (
-          <Text style={styles.liveSpeechText}>"{liveTranscript}"</Text>
+          <View style={styles.transcriptContainer}>
+            <Text style={styles.transcriptLabel}>Spoken Transcript:</Text>
+            <Text style={styles.liveSpeechText}>"{liveTranscript}"</Text>
+          </View>
         ) : lastReply ? (
           <Text style={styles.aiReplyText}>{lastReply}</Text>
         ) : (
           <Text style={styles.hintText}>
-            Speak patient details, edit by name & number, or say "Records open cheyyi"
+            Tap to Speak and mention patient name, mobile & details (e.g. "Anitha 9876543210 symptoms normal")
           </Text>
         )}
       </View>
@@ -134,7 +157,7 @@ export const VoiceStudioView: React.FC = () => {
           <Text style={styles.recentTitle}>Recent Patient Records</Text>
           {recentRecords.map((rec) => (
             <View key={rec.id} style={styles.recordPill}>
-              <Ionicons name="checkmark-circle" size={16} color="#0F766E" />
+              <Ionicons name="checkmark-circle" size={16} color="#D84B78" />
               <Text style={styles.recordName}>{rec.patientName}</Text>
               <Text style={styles.recordMeta}>
                 {rec.mobileNumber ? `• ${rec.mobileNumber}` : ''} {rec.age ? `• ${rec.age}y` : ''}{' '}
@@ -156,6 +179,7 @@ const styles = StyleSheet.create({
     paddingVertical: 24,
     paddingHorizontal: 20,
     minHeight: 520,
+    backgroundColor: '#FFF8FA',
   },
   headerArea: {
     alignItems: 'center',
@@ -164,33 +188,37 @@ const styles = StyleSheet.create({
   salutationText: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#2D1B22',
   },
   helperSub: {
     fontSize: 13,
-    color: '#64748B',
+    color: '#7A5C67',
     marginTop: 2,
     fontWeight: '500',
   },
-  orbContainer: {
-    width: 240,
-    height: 240,
+  orbWrapper: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginVertical: 18,
+    marginVertical: 12,
+  },
+  orbContainer: {
+    width: 220,
+    height: 220,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   auraOuter: {
     position: 'absolute',
-    width: 220,
-    height: 220,
-    borderRadius: 110,
+    width: 210,
+    height: 210,
+    borderRadius: 105,
     borderWidth: 1.5,
   },
   auraMiddle: {
     position: 'absolute',
-    width: 160,
-    height: 160,
-    borderRadius: 80,
+    width: 155,
+    height: 155,
+    borderRadius: 77.5,
   },
   orbCore: {
     width: 96,
@@ -198,11 +226,23 @@ const styles = StyleSheet.create({
     borderRadius: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#0F766E',
+    shadowColor: '#D84B78',
     shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.35,
     shadowRadius: 16,
     elevation: 8,
+    cursor: 'pointer' as any,
+  },
+  tapPromptText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#D84B78',
+    marginTop: 10,
+    textAlign: 'center',
+    letterSpacing: 0.2,
+  },
+  tapPromptActive: {
+    color: '#BE3863',
   },
   statusBox: {
     width: '100%',
@@ -210,39 +250,46 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    paddingVertical: 20,
-    paddingHorizontal: 24,
+    borderColor: '#F3DCE3',
+    paddingVertical: 18,
+    paddingHorizontal: 22,
     alignItems: 'center',
-    shadowColor: '#0F172A',
+    shadowColor: '#2D1B22',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
     shadowRadius: 8,
     elevation: 2,
     marginBottom: 16,
   },
-  statusTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0F766E',
-    marginBottom: 6,
+  transcriptContainer: {
+    alignItems: 'center',
+    width: '100%',
+  },
+  transcriptLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#7A5C67',
+    marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   liveSpeechText: {
     fontSize: 15,
-    color: '#0F172A',
+    color: '#2D1B22',
     textAlign: 'center',
     fontStyle: 'italic',
+    fontWeight: '600',
   },
   aiReplyText: {
     fontSize: 15,
-    color: '#334155',
+    color: '#D84B78',
     textAlign: 'center',
-    fontWeight: '500',
+    fontWeight: '600',
     lineHeight: 22,
   },
   hintText: {
     fontSize: 13,
-    color: '#94A3B8',
+    color: '#7A5C67',
     textAlign: 'center',
     lineHeight: 20,
   },
@@ -252,14 +299,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#F3DCE3',
     padding: 16,
     gap: 8,
   },
   recentTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#64748B',
+    color: '#7A5C67',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
     marginBottom: 2,
@@ -267,7 +314,7 @@ const styles = StyleSheet.create({
   recordPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FDECF1',
     borderRadius: 8,
     paddingVertical: 8,
     paddingHorizontal: 12,
@@ -276,11 +323,11 @@ const styles = StyleSheet.create({
   recordName: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#2D1B22',
   },
   recordMeta: {
     fontSize: 12,
-    color: '#64748B',
+    color: '#7A5C67',
     flex: 1,
   },
 });

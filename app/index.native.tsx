@@ -11,7 +11,7 @@ export default function NativeIndexScreen() {
     return (
       <View style={styles.splashContainer}>
         <HashaLogo size={64} variant="vertical" showTagline={false} />
-        <ActivityIndicator size="large" color="#0F766E" style={{ marginTop: 24 }} />
+        <ActivityIndicator size="large" color="#D84B78" style={{ marginTop: 24 }} />
       </View>
     );
   }
@@ -22,7 +22,7 @@ export default function NativeIndexScreen() {
 const styles = StyleSheet.create({
   splashContainer: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFF8FA',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,

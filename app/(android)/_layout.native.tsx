@@ -2,7 +2,7 @@
 // Top Bar: HASHA Logo (Top-Left) + Profile Badge & Logout (Top-Right)
 // Bottom Navigation Bar: 2 Clean Buttons Only (Voice & Records)
 
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Tabs, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,10 +10,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { HashaLogo } from '../../src/components/HashaLogo';
 import { useHashaStore } from '../../src/store/useHashaStore';
 import { useVoiceEngine } from '../../src/hooks/useVoiceEngine.native';
+import { EditProfileModal } from '../../src/components/EditProfileModal';
 
 export default function AndroidTabsLayout() {
   const router = useRouter();
   const { registeredHelper, isLoggedIn, logout } = useHashaStore();
+  const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
 
   // Root-Level Native Continuous Voice Engine
   // Persists across Voice & Records routes without stopping or restarting
@@ -45,29 +47,34 @@ export default function AndroidTabsLayout() {
           <HashaLogo size={32} variant="horizontal" showTagline={false} />
         </View>
 
-        {/* Top-Right Corner: Compact Profile Badge (Padma • ASHA-1042) + Logout */}
+        {/* Top-Right Corner: Compact Profile Badge (Padma • ASHA-1042) -> Opens Edit Profile */}
         {isLoggedIn && (
-          <View style={styles.profileBadge}>
+          <TouchableOpacity
+            style={styles.profileBadge}
+            onPress={() => setIsEditProfileOpen(true)}
+            activeOpacity={0.8}
+            accessibilityLabel="Edit Profile"
+          >
             <Text style={styles.profileText} numberOfLines={1}>
               {helperName} • {helperId}
             </Text>
-            <TouchableOpacity
-              onPress={handleLogout}
-              style={styles.logoutBtn}
-              accessibilityLabel="Logout"
-            >
-              <Ionicons name="log-out-outline" size={16} color="#DC2626" />
-            </TouchableOpacity>
-          </View>
+            <Ionicons name="settings-outline" size={14} color="#D84B78" />
+          </TouchableOpacity>
         )}
       </View>
+
+      <EditProfileModal
+        visible={isEditProfileOpen}
+        onClose={() => setIsEditProfileOpen(false)}
+        onLogout={handleLogout}
+      />
 
       {/* Bottom Navigation Bar: 2 Clean Buttons Only (Voice & Records) */}
       <Tabs
         screenOptions={{
           headerShown: false,
-          tabBarActiveTintColor: '#0F766E',
-          tabBarInactiveTintColor: '#64748B',
+          tabBarActiveTintColor: '#D84B78',
+          tabBarInactiveTintColor: '#7A5C67',
           tabBarStyle: styles.bottomTabBar,
           tabBarLabelStyle: styles.tabBarLabel,
         }}
@@ -112,7 +119,7 @@ export default function AndroidTabsLayout() {
 const styles = StyleSheet.create({
   safeContainer: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFF8FA',
   },
   topAppBar: {
     flexDirection: 'row',
@@ -120,7 +127,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: '#F3DCE3',
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
@@ -131,10 +138,10 @@ const styles = StyleSheet.create({
   profileBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#FDECF1',
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#F3DCE3',
     paddingVertical: 5,
     paddingHorizontal: 10,
     gap: 8,
@@ -142,7 +149,7 @@ const styles = StyleSheet.create({
   profileText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#2D1B22',
   },
   logoutBtn: {
     padding: 2,
@@ -150,7 +157,7 @@ const styles = StyleSheet.create({
   bottomTabBar: {
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: '#F3DCE3',
     height: 60,
     paddingBottom: 8,
     paddingTop: 6,

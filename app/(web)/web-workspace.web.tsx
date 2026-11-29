@@ -2,7 +2,7 @@
 // Desktop: 240px Clinical Left Sidebar + Main Viewport
 // Mobile: Top App Bar (Logo + Profile) + Content + Bottom Navigation Bar (Voice & Records)
 
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { useRouter, Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,6 +10,7 @@ import { useHashaStore } from '../../src/store/useHashaStore';
 import { HashaLogo } from '../../src/components/HashaLogo';
 import { VoiceStudioView } from '../../src/components/VoiceStudioView';
 import { RecordsTableView } from '../../src/components/RecordsTableView';
+import { EditProfileModal } from '../../src/components/EditProfileModal';
 import { useVoiceEngine } from '../../src/hooks/useVoiceEngine.web';
 
 export default function WebWorkspace() {
@@ -18,6 +19,7 @@ export default function WebWorkspace() {
   const isMobile = width < 768;
 
   const { isLoggedIn, isLoaded, registeredHelper, activeTab, setActiveTab, logout } = useHashaStore();
+  const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
 
   // Root-Level Persistent Voice Engine on Web
   const { needsGestureWake, handleWakeTap } = useVoiceEngine({
@@ -48,18 +50,17 @@ export default function WebWorkspace() {
           <View style={styles.mobileLogoGroup}>
             <HashaLogo size={32} variant="horizontal" showTagline={false} />
           </View>
-          <View style={styles.mobileProfileBadge}>
+          <TouchableOpacity
+            style={styles.mobileProfileBadge}
+            onPress={() => setIsEditProfileOpen(true)}
+            activeOpacity={0.8}
+            accessibilityLabel="Edit Profile"
+          >
             <Text style={styles.mobileProfileText} numberOfLines={1}>
               {helperName} • {helperId}
             </Text>
-            <TouchableOpacity
-              onPress={handleLogout}
-              style={styles.logoutBtn}
-              accessibilityLabel="Logout"
-            >
-              <Ionicons name="log-out-outline" size={18} color="#DC2626" />
-            </TouchableOpacity>
-          </View>
+            <Ionicons name="settings-outline" size={15} color="#D84B78" />
+          </TouchableOpacity>
         </View>
 
         {/* Middle Content View */}
@@ -77,7 +78,7 @@ export default function WebWorkspace() {
             <Ionicons
               name="mic"
               size={22}
-              color={activeTab === 'voice' ? '#0F766E' : '#64748B'}
+              color={activeTab === 'voice' ? '#D84B78' : '#7A5C67'}
             />
             <Text style={[styles.mobileNavLabel, activeTab === 'voice' && styles.mobileNavLabelActive]}>
               Voice
@@ -92,7 +93,7 @@ export default function WebWorkspace() {
             <Ionicons
               name="document-text"
               size={22}
-              color={activeTab === 'records' ? '#0F766E' : '#64748B'}
+              color={activeTab === 'records' ? '#D84B78' : '#7A5C67'}
             />
             <Text style={[styles.mobileNavLabel, activeTab === 'records' && styles.mobileNavLabelActive]}>
               Records
@@ -107,7 +108,7 @@ export default function WebWorkspace() {
             activeOpacity={0.9}
           >
             <View style={styles.wakeCard}>
-              <Ionicons name="mic-circle" size={54} color="#0F766E" />
+              <Ionicons name="mic-circle" size={54} color="#D84B78" />
               <Text style={styles.wakeTitle}>Tap to Activate Hands-Free Voice</Text>
               <Text style={styles.wakeSub}>
                 Browser security requires a single tap to enable continuous microphone access
@@ -115,6 +116,12 @@ export default function WebWorkspace() {
             </View>
           </TouchableOpacity>
         )}
+
+        <EditProfileModal
+          visible={isEditProfileOpen}
+          onClose={() => setIsEditProfileOpen(false)}
+          onLogout={handleLogout}
+        />
       </View>
     );
   }
@@ -139,7 +146,7 @@ export default function WebWorkspace() {
             <Ionicons
               name="mic"
               size={20}
-              color={activeTab === 'voice' ? '#FFFFFF' : '#0F766E'}
+              color={activeTab === 'voice' ? '#FFFFFF' : '#D84B78'}
             />
             <Text style={[styles.navBtnText, activeTab === 'voice' && styles.navBtnTextActive]}>
               Voice
@@ -154,7 +161,7 @@ export default function WebWorkspace() {
             <Ionicons
               name="document-text"
               size={20}
-              color={activeTab === 'records' ? '#FFFFFF' : '#0F766E'}
+              color={activeTab === 'records' ? '#FFFFFF' : '#D84B78'}
             />
             <Text style={[styles.navBtnText, activeTab === 'records' && styles.navBtnTextActive]}>
               Records
@@ -162,11 +169,16 @@ export default function WebWorkspace() {
           </TouchableOpacity>
         </View>
 
-        {/* Bottom-Left: Compact Profile Card (Name • ID) + Logout Button */}
+        {/* Bottom-Left: Compact Profile Card (Name • ID) + Edit Profile / Logout */}
         <View style={styles.sidebarBottom}>
-          <View style={styles.profileCard}>
+          <TouchableOpacity
+            style={styles.profileCard}
+            onPress={() => setIsEditProfileOpen(true)}
+            activeOpacity={0.8}
+            accessibilityLabel="Edit Profile"
+          >
             <View style={styles.profileAvatar}>
-              <Ionicons name="person" size={16} color="#0F766E" />
+              <Ionicons name="person" size={16} color="#D84B78" />
             </View>
             <View style={styles.profileInfo}>
               <Text style={styles.profileName} numberOfLines={1}>
@@ -176,14 +188,8 @@ export default function WebWorkspace() {
                 {helperId}
               </Text>
             </View>
-            <TouchableOpacity
-              style={styles.logoutBtn}
-              onPress={handleLogout}
-              accessibilityLabel="Logout"
-            >
-              <Ionicons name="log-out-outline" size={18} color="#DC2626" />
-            </TouchableOpacity>
-          </View>
+            <Ionicons name="settings-outline" size={16} color="#D84B78" />
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -199,7 +205,7 @@ export default function WebWorkspace() {
           activeOpacity={0.9}
         >
           <View style={styles.wakeCard}>
-            <Ionicons name="mic-circle" size={54} color="#0F766E" />
+            <Ionicons name="mic-circle" size={54} color="#D84B78" />
             <Text style={styles.wakeTitle}>Tap to Activate Hands-Free Voice</Text>
             <Text style={styles.wakeSub}>
               Browser security requires a single tap to enable continuous microphone access
@@ -207,6 +213,12 @@ export default function WebWorkspace() {
           </View>
         </TouchableOpacity>
       )}
+
+      <EditProfileModal
+        visible={isEditProfileOpen}
+        onClose={() => setIsEditProfileOpen(false)}
+        onLogout={handleLogout}
+      />
     </View>
   );
 }
@@ -218,7 +230,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: 'rgba(45, 27, 34, 0.45)',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 9999,
@@ -227,13 +239,15 @@ const styles = StyleSheet.create({
   wakeCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#F3DCE3',
     paddingVertical: 28,
     paddingHorizontal: 24,
     alignItems: 'center',
     maxWidth: 380,
-    shadowColor: '#0F172A',
+    shadowColor: '#2D1B22',
     shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.15,
     shadowRadius: 24,
     elevation: 10,
     gap: 10,
@@ -241,12 +255,12 @@ const styles = StyleSheet.create({
   wakeTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#2D1B22',
     textAlign: 'center',
   },
   wakeSub: {
     fontSize: 13,
-    color: '#64748B',
+    color: '#7A5C67',
     textAlign: 'center',
     lineHeight: 18,
   },
@@ -255,14 +269,14 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     height: '100vh' as any,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFF8FA',
     overflow: 'hidden',
   },
   sidebar: {
     width: 240,
     backgroundColor: '#FFFFFF',
     borderRightWidth: 1,
-    borderRightColor: '#E2E8F0',
+    borderRightColor: '#F3DCE3',
     flexDirection: 'column',
     justifyContent: 'space-between',
     paddingVertical: 20,
@@ -271,7 +285,7 @@ const styles = StyleSheet.create({
   sidebarTop: {
     paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: '#F3DCE3',
   },
   sidebarNav: {
     flex: 1,
@@ -285,22 +299,22 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderRadius: 10,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFF8FA',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#F3DCE3',
   },
   navBtnActive: {
-    backgroundColor: '#0F766E',
-    borderColor: '#0F766E',
-    shadowColor: '#0F766E',
+    backgroundColor: '#D84B78',
+    borderColor: '#D84B78',
+    shadowColor: '#D84B78',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.25,
     shadowRadius: 6,
   },
   navBtnText: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#334155',
+    color: '#7A5C67',
   },
   navBtnTextActive: {
     color: '#FFFFFF',
@@ -308,23 +322,23 @@ const styles = StyleSheet.create({
   sidebarBottom: {
     paddingTop: 16,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: '#F3DCE3',
   },
   profileCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFF8FA',
     borderRadius: 10,
     padding: 10,
     gap: 8,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#F3DCE3',
   },
   profileAvatar: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#CCFBF1',
+    backgroundColor: '#FDECF1',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -334,11 +348,11 @@ const styles = StyleSheet.create({
   profileName: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#2D1B22',
   },
   profileId: {
     fontSize: 11,
-    color: '#64748B',
+    color: '#7A5C67',
     fontWeight: '600',
   },
   logoutBtn: {
@@ -347,7 +361,7 @@ const styles = StyleSheet.create({
   },
   mainContent: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFF8FA',
   },
   mainContainer: {
     padding: 28,
@@ -358,7 +372,7 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'column',
     height: '100vh' as any,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFF8FA',
   },
   mobileTopBar: {
     flexDirection: 'row',
@@ -366,7 +380,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: '#F3DCE3',
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
@@ -377,10 +391,10 @@ const styles = StyleSheet.create({
   mobileProfileBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#FDECF1',
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#F3DCE3',
     paddingVertical: 4,
     paddingHorizontal: 8,
     gap: 6,
@@ -388,11 +402,11 @@ const styles = StyleSheet.create({
   mobileProfileText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#0F172A',
+    color: '#2D1B22',
   },
   mobileContent: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFF8FA',
   },
   mobileContentContainer: {
     padding: 16,
@@ -403,7 +417,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: '#F3DCE3',
     height: 62,
     paddingBottom: 6,
     paddingTop: 6,
@@ -420,10 +434,10 @@ const styles = StyleSheet.create({
   mobileNavLabel: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#64748B',
+    color: '#7A5C67',
   },
   mobileNavLabelActive: {
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#D84B78',
   },
 });
