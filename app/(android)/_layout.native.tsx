@@ -9,12 +9,26 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { HashaLogo } from '../../src/components/HashaLogo';
 import { useHashaStore } from '../../src/store/useHashaStore';
+import { useVoiceEngine } from '../../src/hooks/useVoiceEngine.native';
 
 export default function AndroidTabsLayout() {
   const router = useRouter();
   const { registeredHelper, isLoggedIn, logout } = useHashaStore();
 
+  // Root-Level Native Continuous Voice Engine
+  // Persists across Voice & Records routes without stopping or restarting
+  const voiceEngine = useVoiceEngine({
+    onNavigateTab: (tab) => {
+      if (tab === 'records') {
+        router.push('/(android)/register');
+      } else if (tab === 'voice') {
+        router.push('/(android)/voice');
+      }
+    },
+  });
+
   const handleLogout = async () => {
+    voiceEngine.stopListening();
     await logout();
     router.replace('/(android)/login');
   };

@@ -10,6 +10,7 @@ import { useHashaStore } from '../../src/store/useHashaStore';
 import { HashaLogo } from '../../src/components/HashaLogo';
 import { VoiceStudioView } from '../../src/components/VoiceStudioView';
 import { RecordsTableView } from '../../src/components/RecordsTableView';
+import { useVoiceEngine } from '../../src/hooks/useVoiceEngine.web';
 
 export default function WebWorkspace() {
   const router = useRouter();
@@ -17,6 +18,11 @@ export default function WebWorkspace() {
   const isMobile = width < 768;
 
   const { isLoggedIn, isLoaded, registeredHelper, activeTab, setActiveTab, logout } = useHashaStore();
+
+  // Root-Level Persistent Voice Engine on Web
+  const { needsGestureWake, handleWakeTap } = useVoiceEngine({
+    onNavigateTab: (tab) => setActiveTab(tab),
+  });
 
   if (isLoaded && !isLoggedIn) {
     return <Redirect href="/web-login" />;
@@ -93,6 +99,22 @@ export default function WebWorkspace() {
             </Text>
           </TouchableOpacity>
         </View>
+
+        {needsGestureWake && (
+          <TouchableOpacity
+            style={styles.wakeOverlay}
+            onPress={handleWakeTap}
+            activeOpacity={0.9}
+          >
+            <View style={styles.wakeCard}>
+              <Ionicons name="mic-circle" size={54} color="#0F766E" />
+              <Text style={styles.wakeTitle}>Tap to Activate Hands-Free Voice</Text>
+              <Text style={styles.wakeSub}>
+                Browser security requires a single tap to enable continuous microphone access
+              </Text>
+            </View>
+          </TouchableOpacity>
+        )}
       </View>
     );
   }
@@ -169,11 +191,65 @@ export default function WebWorkspace() {
       <ScrollView style={styles.mainContent} contentContainerStyle={styles.mainContainer}>
         {activeTab === 'voice' ? <VoiceStudioView /> : <RecordsTableView />}
       </ScrollView>
+
+      {needsGestureWake && (
+        <TouchableOpacity
+          style={styles.wakeOverlay}
+          onPress={handleWakeTap}
+          activeOpacity={0.9}
+        >
+          <View style={styles.wakeCard}>
+            <Ionicons name="mic-circle" size={54} color="#0F766E" />
+            <Text style={styles.wakeTitle}>Tap to Activate Hands-Free Voice</Text>
+            <Text style={styles.wakeSub}>
+              Browser security requires a single tap to enable continuous microphone access
+            </Text>
+          </View>
+        </TouchableOpacity>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wakeOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 9999,
+    padding: 20,
+  },
+  wakeCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    paddingVertical: 28,
+    paddingHorizontal: 24,
+    alignItems: 'center',
+    maxWidth: 380,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.25,
+    shadowRadius: 24,
+    elevation: 10,
+    gap: 10,
+  },
+  wakeTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#0F172A',
+    textAlign: 'center',
+  },
+  wakeSub: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 18,
+  },
   // Desktop Styles
   shell: {
     flex: 1,

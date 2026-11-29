@@ -115,7 +115,11 @@ function getFemaleWebVoice(voices: SpeechSynthesisVoice[], bcp47: string): Speec
  * Speaks aloud using a strict female voice and specified locale.
  * Sets pitch = 1.08 and rate = 0.96 for a clear, sweet, polite female voice cadence.
  */
-export function speakFemaleVoice(text: string, bcp47: string = 'te-IN') {
+export function speakFemaleVoice(
+  text: string,
+  bcp47: string = 'te-IN',
+  options?: { onStart?: () => void; onDone?: () => void; onError?: () => void }
+) {
   if (!text) return;
 
   try {
@@ -126,6 +130,10 @@ export function speakFemaleVoice(text: string, bcp47: string = 'te-IN') {
       utterance.lang = bcp47;
       utterance.pitch = 1.08; // Higher pitch ensures clearly female timbre
       utterance.rate = 0.96;
+
+      if (options?.onStart) utterance.onstart = () => options.onStart!();
+      if (options?.onDone) utterance.onend = () => options.onDone!();
+      if (options?.onError) utterance.onerror = () => options.onError!();
 
       const voices = window.speechSynthesis.getVoices();
       const femaleVoice = getFemaleWebVoice(voices, bcp47);
@@ -145,6 +153,9 @@ export function speakFemaleVoice(text: string, bcp47: string = 'te-IN') {
         language: bcp47,
         pitch: 1.08,
         rate: 0.96,
+        onStart: options?.onStart,
+        onDone: options?.onDone,
+        onError: options?.onError,
       });
     } catch {}
   } catch (err) {
