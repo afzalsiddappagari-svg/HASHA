@@ -139,7 +139,64 @@ export async function handleConversationalTurn(ctx: TurnContext): Promise<Conver
   }
 
   // =========================================================================
-  // 2. TWO-STEP UPDATE RESUME (If previous turn asked "Whose record to update?")
+  // 2. TOP-LEVEL GREETING & SMALL TALK INTENT ("Hello", "Namaskaram", "Ela unnav", "Kaise ho")
+  // =========================================================================
+  const lowerWithoutPunct = lower.replace(/[.,!?;:]/g, '').trim();
+  const greetingTriggers = [
+    'hello', 'hi', 'hey', 'namaskaram', 'namaskaramu', 'namaste', 'namaskar',
+    'vanakkam', 'namaskara', 'nomoshkar', 'pranam',
+    'ela unnav', 'ela unnaru', 'bagunnava', 'bagunnara', 'em chestunnav',
+    'kaise ho', 'kaisi ho', 'kya haal hai', 'sab theek',
+    'are you there', 'can you hear me', 'are you listening',
+    'good morning', 'good afternoon', 'good evening',
+    'eppadi irukkeenga', 'hegiddeera'
+  ];
+
+  const isGreeting = greetingTriggers.some(
+    (g) =>
+      lowerWithoutPunct === g ||
+      lowerWithoutPunct.startsWith(g + ' ') ||
+      lowerWithoutPunct.endsWith(' ' + g) ||
+      lowerWithoutPunct.includes(g)
+  );
+
+  if (isGreeting) {
+    let reply = '';
+    switch (lang) {
+      case 'Telugu':
+        reply = `నమస్కారం ${cleanHelper} గారు! నేను బాగున్నాను, మీ మాట స్పష్టంగా వినిపిస్తోంది. పేషెంట్ వివరాలు చెప్పండి.`;
+        break;
+      case 'Hindi':
+        reply = `नमस्ते ${cleanHelper} जी! मैं आपकी बात सुन रही हूँ। बताइए किस मरीज़ की जानकारी दर्ज करनी है?`;
+        break;
+      case 'Tamil':
+        reply = `வணக்கம் ${cleanHelper} அவர்களே! உங்கள் குரல் தெளிவாக கேட்கிறது. நோயாளி விவரங்களை சொல்லுங்கள்.`;
+        break;
+      case 'Kannada':
+        reply = `ನಮಸ್ಕಾರ ${cleanHelper} ಅವರೇ! ನಿಮ್ಮ ಧ್ವನಿ ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳುತ್ತಿದೆ. ರೋಗಿಯ ವಿವರಗಳನ್ನು ತಿಳಿಸಿ.`;
+        break;
+      case 'Bengali':
+        reply = `নমস্কার ${cleanHelper} দিদি! আমি আপনার কথা স্পষ্ট শুনতে পাচ্ছি। রোগীর তথ্য বলুন।`;
+        break;
+      case 'Marathi':
+        reply = `नमस्कार ${cleanHelper} ताई! मला तुमचा आवाज स्पष्ट येतो आहे. रुग्णाचे तपशील सांगा.`;
+        break;
+      default: // English
+        reply = `Hello ${cleanHelper} garu! Yes, I can hear you clearly. Tell me patient details, or say Records open cheyyi.`;
+        break;
+    }
+
+    speak(reply);
+    return {
+      intent: 'GREETING',
+      replyText: reply,
+      detectedLang: lang,
+      bcp47,
+    };
+  }
+
+  // =========================================================================
+  // 3. TWO-STEP UPDATE RESUME (If previous turn asked "Whose record to update?")
   // =========================================================================
   if (pendingTwoStepIntent === 'UPDATE_PROMPT' && onCompoundUpdate) {
     const parsed = parseVoiceInput(trimmed, selectedDate);
@@ -397,45 +454,7 @@ export async function handleConversationalTurn(ctx: TurnContext): Promise<Conver
   }
 
   // =========================================================================
-  // 7. GREETINGS & CASUAL POLITE CHAT
-  // =========================================================================
-  const greetingTriggers = [
-    'hello', 'hi hasha', 'namaste', 'namaskaram', 'vanakkam', 'namaskara',
-    'ela unnav', 'bagunnava', 'em chestunnav', 'kaise ho', 'kya haal hai',
-    'how are you', 'eppadi irukkeenga', 'hegiddeera', 'good morning', 'good afternoon',
-  ];
-  if (greetingTriggers.some((t) => lower.includes(t))) {
-    let reply = '';
-    switch (lang) {
-      case 'Telugu':
-        reply = `${cleanHelper} గారు, నమస్కారం! నేను బాగున్నాను. ఈరోజు పేషెంట్ వివరాలు చెప్పండి, నేను నమోదు చేస్తాను.`;
-        break;
-      case 'Hindi':
-        reply = `नमस्ते ${cleanHelper} जी, मैं ठीक हूँ! आज के मरीज का नाम और विवरण बताइए, मैं लिख लेती हूँ।`;
-        break;
-      case 'Tamil':
-        reply = `வணக்கம் ${cleanHelper} அவர்களே! நான் நலமாக உள்ளேன். நோயாளி விவரங்களை சொல்லுங்கள்.`;
-        break;
-      case 'Kannada':
-        reply = `ನಮಸ್ಕಾರ ${cleanHelper} ಅವರೇ! ನಾನು ಚೆನ್ನಾಗಿದ್ದೇನೆ. ರೋಗಿಯ ವಿವರಗಳನ್ನು ತಿಳಿಸಿ.`;
-        break;
-      case 'Bengali':
-        reply = `নমস্কার ${cleanHelper} দিদি! আমি শুনছি, রোগীর তথ্য বলুন।`;
-        break;
-      case 'Marathi':
-        reply = `नमस्कार ${cleanHelper} ताई! मी ठीक आहे. रुग्णाचे तपशील सांगा.`;
-        break;
-      default:
-        reply = `Hello ${cleanHelper} garu! I am listening. Please speak the patient details.`;
-        break;
-    }
-
-    speak(reply);
-    return { intent: 'GREETING', replyText: reply, detectedLang: lang, bcp47 };
-  }
-
-  // =========================================================================
-  // 8. TWO-STEP UPDATE INITIATION ("records update cheyyi" without patient name)
+  // 7. TWO-STEP UPDATE INITIATION ("records update cheyyi" without patient name)
   // =========================================================================
   const bareUpdateTriggers = [
     'update records', 'update record', 'records update cheyyi', 'record marchu',

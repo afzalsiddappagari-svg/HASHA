@@ -10,7 +10,8 @@ export type VoiceIntentMode =
   | 'OPEN_RECORDS'
   | 'OPEN_VOICE'
   | 'QUERY_DATE_RECORDS'
-  | 'EXPORT_EXCEL';
+  | 'EXPORT_EXCEL'
+  | 'GREETING_CHAT';
 
 export interface ParsedVoiceResult {
   mode: VoiceIntentMode;
@@ -448,7 +449,7 @@ function extractPatientName(transcript: string): string {
 
   if (nameMatch && nameMatch[1]) {
     const candidate = nameMatch[1].replace(/^[,\s-]+|[,\s-]+$/g, '').trim();
-    if (candidate.length >= 2 && !/^(gave|referred|patient|the|checkup|blood)$/i.test(candidate)) {
+    if (candidate.length >= 2 && !/^(gave|referred|patient|the|checkup|blood|hello|hi|hey|namaste|namaskaram)$/i.test(candidate)) {
       return candidate
         .split(/\s+/)
         .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
@@ -825,13 +826,40 @@ export function isOpenVoiceIntent(text: string): boolean {
 }
 
 /**
- * Main parser entry point: parses patient entries, compound edits, touchless navigation, date queries & Excel export
+ * Detects conversational greetings and small talk (e.g. "hello", "hi", "namaste", "ela unnav")
+ */
+export function isGreetingIntent(text: string): boolean {
+  const lower = text.toLowerCase().trim().replace(/[.,!?;:]/g, '');
+  const greetingTriggers = [
+    'hello', 'hi', 'hey', 'namaskaram', 'namaskaramu', 'namaste', 'namaskar',
+    'vanakkam', 'namaskara', 'nomoshkar', 'pranam',
+    'ela unnav', 'ela unnaru', 'bagunnava', 'bagunnara', 'em chestunnav',
+    'kaise ho', 'kaisi ho', 'kya haal hai', 'sab theek',
+    'are you there', 'can you hear me', 'are you listening',
+    'good morning', 'good afternoon', 'good evening',
+    'eppadi irukkeenga', 'hegiddeera'
+  ];
+  return greetingTriggers.some(
+    (g) => lower === g || lower.startsWith(g + ' ') || lower.endsWith(' ' + g) || lower.includes(g)
+  );
+}
+
+/**
+ * Main parser entry point: parses patient entries, compound edits, touchless navigation, date queries, Excel export & greetings
  */
 export function parseVoiceInput(
   transcript: string,
   referenceDate: string = '2026-11-28'
 ): ParsedVoiceResult {
   const clean = transcript.trim();
+
+  // Intent 0: GREETING_CHAT (Conversational Greetings & Small Talk)
+  if (isGreetingIntent(clean)) {
+    return {
+      mode: 'GREETING_CHAT',
+      summary: 'Conversational Greeting',
+    };
+  }
 
   // Intent 3: EXPORT_EXCEL (Touchless Excel Download)
   if (isExcelExportIntent(clean)) {

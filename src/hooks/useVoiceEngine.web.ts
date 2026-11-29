@@ -1,5 +1,6 @@
 // Web Hands-Free Voice Engine Hook for HASHA
 // Auto-Start on Mount • Single-Gesture Browser Wake Fallback • Root-Level Persistence
+// Noise Gate (confidence >= 0.65, min 2 alphabetic chars) • Hard Mic Abort (recognition.abort()) • Warm Startup Greeting
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useHashaStore } from '../store/useHashaStore';
@@ -8,6 +9,7 @@ import {
   ConversationalResponse,
 } from '../engine/conversationalResponder';
 import { exportRecordsToExcel } from '../engine/excelExporter';
+import { speakStartupGreeting } from '../engine/femaleVoiceEngine';
 
 export interface UseVoiceEngineReturn {
   isListening: boolean;
@@ -49,13 +51,28 @@ export function useVoiceEngine(options?: {
 
   const recognitionRef = useRef<any>(null);
   const isSpeakingRef = useRef(false);
+  const hasSpokenStartupRef = useRef(false);
   const helperName = registeredHelper?.fullName || 'Padma';
 
   isSpeakingRef.current = isSpeaking;
 
+  // Hard abort recognition immediately
+  const hardAbortRecognition = useCallback(() => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.abort();
+      } catch {}
+    }
+  }, []);
+
   // Process a completed utterance
   const processDirectSpeech = useCallback(
     async (transcriptText: string): Promise<ConversationalResponse> => {
+      // Hard abort microphone BEFORE TTS starts
+      hardAbortRecognition();
+      setIsSpeaking(true);
+      isSpeakingRef.current = true;
+
       const resp = await handleConversationalTurn({
         rawTranscript: transcriptText,
         isLoggedIn,
@@ -90,20 +107,15 @@ export function useVoiceEngine(options?: {
         onSpeechStart: () => {
           setIsSpeaking(true);
           isSpeakingRef.current = true;
-          // Temporarily pause recognition so microphone never hears AI speaking
-          if (recognitionRef.current) {
-            try {
-              recognitionRef.current.abort();
-            } catch {}
-          }
+          hardAbortRecognition();
         },
         onSpeechDone: () => {
-          // Resume 300ms after speech ends
+          // Restart recognition 500ms after TTS ends to guarantee zero speaker-to-mic loop
           setTimeout(() => {
             setIsSpeaking(false);
             isSpeakingRef.current = false;
             startListeningInternal();
-          }, 300);
+          }, 500);
         },
       });
 
@@ -118,12 +130,14 @@ export function useVoiceEngine(options?: {
 
       return resp;
     },
-    [isLoggedIn, helperName, registeredHelper, records, selectedDate, pendingTwoStepIntent]
+    [isLoggedIn, helperName, registeredHelper, records, selectedDate, pendingTwoStepIntent, hardAbortRecognition]
   );
 
-  // Internal start listening function
+  // Internal start listening function with strict noise filtering
   const startListeningInternal = useCallback(() => {
     if (typeof window === 'undefined') return;
+    if (isSpeakingRef.current) return;
+
     const SpeechRecognition =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
@@ -150,6 +164,16 @@ export function useVoiceEngine(options?: {
         setStatusMessage('Listening...');
       };
 
+      rec.onspeechstart = () => {
+        if (!isSpeakingRef.current) {
+          setStatusMessage('Listening...');
+        }
+      };
+
+      rec.onspeechend = () => {
+        // Human speech segment paused/ended
+      };
+
       rec.onresult = (event: any) => {
         if (isSpeakingRef.current) return;
 
@@ -157,10 +181,16 @@ export function useVoiceEngine(options?: {
         let finalStr = '';
 
         for (let i = event.resultIndex; i < event.results.length; ++i) {
-          if (event.results[i].isFinal) {
-            finalStr += event.results[i][0].transcript;
+          const res = event.results[i];
+          if (res.isFinal) {
+            // Confidence threshold check: reject low-confidence background noise (< 0.65)
+            const confidence = res[0]?.confidence;
+            if (confidence !== undefined && confidence > 0 && confidence < 0.65) {
+              continue;
+            }
+            finalStr += res[0]?.transcript || '';
           } else {
-            interim += event.results[i][0].transcript;
+            interim += res[0]?.transcript || '';
           }
         }
 
@@ -169,20 +199,24 @@ export function useVoiceEngine(options?: {
           setLiveTranscript(currentText);
         }
 
-        if (finalStr && finalStr.trim().length > 2) {
-          processDirectSpeech(finalStr.trim());
+        // Strict Human-Speech Filter:
+        // Execute ONLY when isFinal === true AND text has at least 2 alphabetic characters
+        const cleanFinal = finalStr.trim();
+        const hasHumanSpeech = /[a-zA-Z\u0C00-\u0C7F\u0900-\u097F\u0B80-\u0BFF\u0C80-\u0CFF]{2,}/.test(cleanFinal);
+
+        if (cleanFinal && hasHumanSpeech) {
+          processDirectSpeech(cleanFinal);
           setLiveTranscript('');
         }
       };
 
       rec.onerror = (e: any) => {
         if (e.error === 'not-allowed') {
-          // Browser requires user gesture or permission blocked
           setNeedsGestureWake(true);
           setIsListening(false);
           setStatusMessage('Microphone access blocked. Tap anywhere to enable hands-free voice.');
         } else if (e.error === 'no-speech') {
-          // Normal timeout, will auto-restart in onend
+          // Normal silence, auto-restarts in onend
         }
       };
 
@@ -207,18 +241,39 @@ export function useVoiceEngine(options?: {
     }
   }, [registeredHelper, needsGestureWake, processDirectSpeech]);
 
-  // Attempt zero-tap auto-start on mount
+  // Mount effect: Speak full warm greeting for existing Helper, then start continuous listening
   useEffect(() => {
-    startListeningInternal();
+    if (isLoggedIn && registeredHelper?.fullName && !hasSpokenStartupRef.current) {
+      hasSpokenStartupRef.current = true;
+      const lang = registeredHelper.preferredLang || 'Telugu';
+      const bcp = registeredHelper.primaryLang || 'te-IN';
+
+      hardAbortRecognition();
+      setIsSpeaking(true);
+      isSpeakingRef.current = true;
+
+      speakStartupGreeting(registeredHelper.fullName, lang, bcp, {
+        onStart: () => {
+          setIsSpeaking(true);
+          isSpeakingRef.current = true;
+          hardAbortRecognition();
+        },
+        onDone: () => {
+          setTimeout(() => {
+            setIsSpeaking(false);
+            isSpeakingRef.current = false;
+            startListeningInternal();
+          }, 500);
+        },
+      });
+    } else {
+      startListeningInternal();
+    }
 
     return () => {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch {}
-      }
+      hardAbortRecognition();
     };
-  }, []);
+  }, [isLoggedIn, registeredHelper, hardAbortRecognition, startListeningInternal]);
 
   const handleWakeTap = () => {
     setNeedsGestureWake(false);
@@ -227,11 +282,7 @@ export function useVoiceEngine(options?: {
 
   const stopListening = () => {
     setIsListening(false);
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch {}
-    }
+    hardAbortRecognition();
   };
 
   return {

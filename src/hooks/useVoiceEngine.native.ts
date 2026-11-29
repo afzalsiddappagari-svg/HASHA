@@ -1,5 +1,6 @@
 // Android Native Hands-Free Voice Engine Hook for HASHA
 // 100% Untouchable UI • Auto-Start on App Launch • RECORD_AUDIO Permission • Root-Level Persistence
+// Noise Gate (confidence >= 0.65, min 2 alphabetic chars) • Hard Mic Abort (recognition.abort()) • Warm Startup Greeting
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Platform, PermissionsAndroid } from 'react-native';
@@ -9,6 +10,7 @@ import {
   ConversationalResponse,
 } from '../engine/conversationalResponder';
 import { exportRecordsToExcel } from '../engine/excelExporter';
+import { speakStartupGreeting } from '../engine/femaleVoiceEngine';
 
 export interface UseVoiceEngineReturn {
   isListening: boolean;
@@ -49,13 +51,29 @@ export function useVoiceEngine(options?: {
 
   const isSpeakingRef = useRef(false);
   const recognitionRef = useRef<any>(null);
+  const hasSpokenStartupRef = useRef(false);
   const helperName = registeredHelper?.fullName || 'Padma';
 
   isSpeakingRef.current = isSpeaking;
 
+  const hardAbortRecognition = useCallback(() => {
+    setIsListening(false);
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.abort();
+      } catch {}
+      recognitionRef.current = null;
+    }
+  }, []);
+
   // Process completed voice utterance
   const processDirectSpeech = useCallback(
     async (transcriptText: string): Promise<ConversationalResponse> => {
+      // Hard abort microphone BEFORE TTS starts
+      hardAbortRecognition();
+      setIsSpeaking(true);
+      isSpeakingRef.current = true;
+
       const resp = await handleConversationalTurn({
         rawTranscript: transcriptText,
         isLoggedIn,
@@ -90,16 +108,15 @@ export function useVoiceEngine(options?: {
         onSpeechStart: () => {
           setIsSpeaking(true);
           isSpeakingRef.current = true;
-          // Pause listening during TTS speech so AI never hears itself
-          stopNativeRecognition();
+          hardAbortRecognition();
         },
         onSpeechDone: () => {
-          // Resume listening 300ms after AI finishes speaking
+          // Resume listening 500ms after AI finishes speaking to prevent feedback loop
           setTimeout(() => {
             setIsSpeaking(false);
             isSpeakingRef.current = false;
             startNativeRecognition();
-          }, 300);
+          }, 500);
         },
       });
 
@@ -114,7 +131,7 @@ export function useVoiceEngine(options?: {
 
       return resp;
     },
-    [isLoggedIn, helperName, registeredHelper, records, selectedDate, pendingTwoStepIntent]
+    [isLoggedIn, helperName, registeredHelper, records, selectedDate, pendingTwoStepIntent, hardAbortRecognition]
   );
 
   const startNativeRecognition = useCallback(async () => {
@@ -158,23 +175,54 @@ export function useVoiceEngine(options?: {
           rec.continuous = true;
           rec.interimResults = true;
           rec.lang = registeredHelper?.primaryLang || 'en-IN';
+
+          rec.onstart = () => {
+            setIsListening(true);
+            setStatusMessage('Listening...');
+          };
+
+          rec.onspeechstart = () => {
+            if (!isSpeakingRef.current) {
+              setStatusMessage('Listening...');
+            }
+          };
+
           rec.onresult = (e: any) => {
             if (isSpeakingRef.current) return;
-            let str = '';
+            let interim = '';
+            let finalStr = '';
+
             for (let i = e.resultIndex; i < e.results.length; ++i) {
-              str += e.results[i][0].transcript;
+              const res = e.results[i];
+              if (res.isFinal) {
+                const confidence = res[0]?.confidence;
+                if (confidence !== undefined && confidence > 0 && confidence < 0.65) {
+                  continue;
+                }
+                finalStr += res[0]?.transcript || '';
+              } else {
+                interim += res[0]?.transcript || '';
+              }
             }
-            if (str) setLiveTranscript(str);
-            if (e.results[e.results.length - 1].isFinal && str.trim().length > 2) {
-              processDirectSpeech(str.trim());
+
+            const current = finalStr || interim;
+            if (current) setLiveTranscript(current);
+
+            const cleanFinal = finalStr.trim();
+            const hasHumanSpeech = /[a-zA-Z\u0C00-\u0C7F\u0900-\u097F\u0B80-\u0BFF\u0C80-\u0CFF]{2,}/.test(cleanFinal);
+
+            if (cleanFinal && hasHumanSpeech) {
+              processDirectSpeech(cleanFinal);
               setLiveTranscript('');
             }
           };
+
           rec.onend = () => {
             if (!isSpeakingRef.current) {
               try { rec.start(); } catch {}
             }
           };
+
           rec.start();
           recognitionRef.current = rec;
           return;
@@ -183,24 +231,39 @@ export function useVoiceEngine(options?: {
     }
   }, [registeredHelper, processDirectSpeech]);
 
-  const stopNativeRecognition = useCallback(() => {
-    setIsListening(false);
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.abort();
-      } catch {}
-      recognitionRef.current = null;
-    }
-  }, []);
-
   // Request permission and start continuous listening immediately on mount
   useEffect(() => {
-    startNativeRecognition();
+    if (isLoggedIn && registeredHelper?.fullName && !hasSpokenStartupRef.current) {
+      hasSpokenStartupRef.current = true;
+      const lang = registeredHelper.preferredLang || 'Telugu';
+      const bcp = registeredHelper.primaryLang || 'te-IN';
+
+      hardAbortRecognition();
+      setIsSpeaking(true);
+      isSpeakingRef.current = true;
+
+      speakStartupGreeting(registeredHelper.fullName, lang, bcp, {
+        onStart: () => {
+          setIsSpeaking(true);
+          isSpeakingRef.current = true;
+          hardAbortRecognition();
+        },
+        onDone: () => {
+          setTimeout(() => {
+            setIsSpeaking(false);
+            isSpeakingRef.current = false;
+            startNativeRecognition();
+          }, 500);
+        },
+      });
+    } else {
+      startNativeRecognition();
+    }
 
     return () => {
-      stopNativeRecognition();
+      hardAbortRecognition();
     };
-  }, []);
+  }, [isLoggedIn, registeredHelper, hardAbortRecognition, startNativeRecognition]);
 
   return {
     isListening,
@@ -211,7 +274,7 @@ export function useVoiceEngine(options?: {
     lastReply,
     lastResponse,
     startListening: startNativeRecognition,
-    stopListening: stopNativeRecognition,
+    stopListening: hardAbortRecognition,
     handleWakeTap: () => {},
     processDirectSpeech,
   };

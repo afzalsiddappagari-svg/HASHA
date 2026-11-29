@@ -79,41 +79,114 @@ export function detectSpokenLanguage(text: string): SpokenLanguageInfo {
 }
 
 /**
- * Picks an explicit female voice from window.speechSynthesis
+ * Waits for browser SpeechSynthesis voices to load asynchronously.
+ * Prevents initial fallback to browser default male voice (e.g. Microsoft David).
  */
-function getFemaleWebVoice(voices: SpeechSynthesisVoice[], bcp47: string): SpeechSynthesisVoice | null {
-  if (!voices || voices.length === 0) return null;
+export function waitForVoices(timeoutMs: number = 800): Promise<SpeechSynthesisVoice[]> {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    return Promise.resolve([]);
+  }
 
-  // Filter by matching language prefix (e.g. 'te', 'hi', 'ta', 'en')
-  const langPrefix = bcp47.split('-')[0].toLowerCase();
-  const matchingVoices = voices.filter(
-    (v) => v.lang.toLowerCase().startsWith(langPrefix) || v.lang.toLowerCase().includes(langPrefix)
-  );
+  const current = window.speechSynthesis.getVoices();
+  if (current && current.length > 0) {
+    return Promise.resolve(current);
+  }
 
-  const candidatePool = matchingVoices.length > 0 ? matchingVoices : voices;
+  return new Promise((resolve) => {
+    let resolved = false;
+
+    const timer = setTimeout(() => {
+      if (!resolved) {
+        resolved = true;
+        resolve(window.speechSynthesis.getVoices());
+      }
+    }, timeoutMs);
+
+    window.speechSynthesis.onvoiceschanged = () => {
+      if (!resolved) {
+        resolved = true;
+        clearTimeout(timer);
+        resolve(window.speechSynthesis.getVoices());
+      }
+    };
+  });
+}
+
+/**
+ * Picks an explicit female voice from window.speechSynthesis.
+ * Prioritizes known Indian and international female voices and explicitly excludes male names.
+ */
+export function getFemaleWebVoice(voices: SpeechSynthesisVoice[], bcp47: string): SpeechSynthesisVoice | null {
+  if (!voices || voices.length === 0) {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      voices = window.speechSynthesis.getVoices();
+    }
+    if (!voices || voices.length === 0) return null;
+  }
+
+  // Explicit male voice names to NEVER pick
+  const maleKeywords = [
+    'david', 'mark', 'ravi', 'hemant', 'prabhat', 'george', 'stefan',
+    'male', 'guy', 'richard', 'sean', 'james', 'alex', 'fred', 'daniel'
+  ];
 
   // Female voice name keywords & common Indian female TTS engines
   const femaleKeywords = [
     'female', 'woman', 'girl', 'lekha', 'swara', 'shruti', 'mohini',
     'heera', 'kalpana', 'sangeeta', 'veena', 'zira', 'samantha', 'kavya',
     'priya', 'aditi', 'geeta', 'meera', 'anamika', 'rani', 'neerja',
-    'google हिन्दी', 'google తెలుగు', 'google தமிழ்', 'google ಕನ್ನಡ'
+    'google हिन्दी', 'google తెలుగు', 'google தமிழ்', 'google ಕನ್ನಡ',
+    'google uk english female', 'microsoft zira', 'microsoft swara',
+    'microsoft heera', 'microsoft neerja', 'microsoft shruti'
   ];
 
-  for (const voice of candidatePool) {
-    const vName = voice.name.toLowerCase();
-    if (femaleKeywords.some((k) => vName.includes(k))) {
-      return voice;
-    }
+  // 1. Filter by target language prefix (e.g. 'te', 'hi', 'ta', 'en')
+  const langPrefix = bcp47.split('-')[0].toLowerCase();
+  const langMatches = voices.filter(
+    (v) => v.lang.toLowerCase().startsWith(langPrefix) || v.lang.toLowerCase().includes(langPrefix)
+  );
+
+  // Female voices matching language
+  const femaleLangMatches = langMatches.filter((v) => {
+    const vName = v.name.toLowerCase();
+    const isMale = maleKeywords.some((m) => vName.includes(m));
+    const isFemale = femaleKeywords.some((k) => vName.includes(k));
+    return isFemale && !isMale;
+  });
+
+  if (femaleLangMatches.length > 0) {
+    return femaleLangMatches[0];
   }
 
-  // Fallback to first matching language voice
-  return candidatePool[0] || null;
+  // Non-male voices matching language
+  const nonMaleLangMatches = langMatches.filter((v) => {
+    const vName = v.name.toLowerCase();
+    return !maleKeywords.some((m) => vName.includes(m));
+  });
+
+  if (nonMaleLangMatches.length > 0) {
+    return nonMaleLangMatches[0];
+  }
+
+  // 2. Global female voices across all available languages
+  const globalFemaleVoices = voices.filter((v) => {
+    const vName = v.name.toLowerCase();
+    const isMale = maleKeywords.some((m) => vName.includes(m));
+    const isFemale = femaleKeywords.some((k) => vName.includes(k));
+    return isFemale && !isMale;
+  });
+
+  if (globalFemaleVoices.length > 0) {
+    return globalFemaleVoices[0];
+  }
+
+  // 3. Fallback to any non-male voice in language
+  return nonMaleLangMatches[0] || null;
 }
 
 /**
  * Speaks aloud using a strict female voice and specified locale.
- * Sets pitch = 1.08 and rate = 0.96 for a clear, sweet, polite female voice cadence.
+ * Sets pitch = 1.15 and rate = 0.96 for a clear, sweet, polite female voice cadence.
  */
 export function speakFemaleVoice(
   text: string,
@@ -128,14 +201,45 @@ export function speakFemaleVoice(
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
       utterance.lang = bcp47;
-      utterance.pitch = 1.08; // Higher pitch ensures clearly female timbre
+      utterance.pitch = 1.15; // Unmistakably female pitch
       utterance.rate = 0.96;
 
-      if (options?.onStart) utterance.onstart = () => options.onStart!();
-      if (options?.onDone) utterance.onend = () => options.onDone!();
-      if (options?.onError) utterance.onerror = () => options.onError!();
+      let started = false;
+      let ended = false;
+
+      utterance.onstart = () => {
+        if (!started) {
+          started = true;
+          options?.onStart?.();
+        }
+      };
+      utterance.onend = () => {
+        if (!ended) {
+          ended = true;
+          options?.onDone?.();
+        }
+      };
+      utterance.onerror = (e) => {
+        console.warn('SpeechSynthesis error:', e);
+        if (!ended) {
+          ended = true;
+          options?.onDone?.();
+        }
+      };
 
       const voices = window.speechSynthesis.getVoices();
+      if (!voices || voices.length === 0) {
+        // Wait for voices to load before speaking so female voice is assigned
+        waitForVoices(400).then((loadedVoices) => {
+          const femaleVoice = getFemaleWebVoice(loadedVoices, bcp47);
+          if (femaleVoice) {
+            utterance.voice = femaleVoice;
+          }
+          window.speechSynthesis.speak(utterance);
+        });
+        return;
+      }
+
       const femaleVoice = getFemaleWebVoice(voices, bcp47);
       if (femaleVoice) {
         utterance.voice = femaleVoice;
@@ -151,7 +255,7 @@ export function speakFemaleVoice(
       Speech.stop();
       Speech.speak(text, {
         language: bcp47,
-        pitch: 1.08,
+        pitch: 1.15,
         rate: 0.96,
         onStart: options?.onStart,
         onDone: options?.onDone,
@@ -549,5 +653,46 @@ export function speakOnboardingWelcome(
   }
 
   speakFemaleVoice(greeting, bcp47);
+  return greeting;
+}
+
+/**
+ * Full warm startup greeting spoken when the app opens or existing Helper returns.
+ * Never just "Padma", but a full polite greeting in her preferred language.
+ */
+export function speakStartupGreeting(
+  helperName: string,
+  lang: string = 'Telugu',
+  bcp47: string = 'te-IN',
+  options?: { onStart?: () => void; onDone?: () => void }
+): string {
+  const cleanName = helperName.trim().split(/\s+/)[0] || 'Padma';
+  let greeting = '';
+
+  switch (lang) {
+    case 'Hindi':
+      greeting = `नमस्ते ${cleanName} जी! मैं तैयार हूँ, बताइए आज क्या मदद करूँ?`;
+      break;
+    case 'Tamil':
+      greeting = `வணக்கம் ${cleanName} அவர்களே! நான் தயாராக உள்ளேன், சொல்லுங்கள் இன்று என்ன உதவி செய்ய வேண்டும்?`;
+      break;
+    case 'Kannada':
+      greeting = `ನಮಸ್ಕಾರ ${cleanName} ಅವರೇ! ನಾನು ಸಿದ್ಧವಾಗಿದ್ದೇನೆ, ತಿಳಿಸಿ ಇಂದು ಏನು ಸಹಾಯ ಮಾಡಬೇಕು?`;
+      break;
+    case 'Bengali':
+      greeting = `নমস্কার ${cleanName} দিদি! আমি প্রস্তুত, বলুন আজ কি সাহায্য করতে পারি?`;
+      break;
+    case 'Marathi':
+      greeting = `नमस्कार ${cleanName} ताई! मी तयार आहे, सांगा आज काय मदत करू?`;
+      break;
+    case 'English':
+      greeting = `Namaskaram ${cleanName} garu! I am ready. Tell me how I can help you today.`;
+      break;
+    default: // Telugu
+      greeting = `నమస్కారం ${cleanName} గారు! నేను సిద్ధంగా ఉన్నాను, చెప్పండి ఏమి సహాయం చేయాలి?`;
+      break;
+  }
+
+  speakFemaleVoice(greeting, bcp47, options);
   return greeting;
 }
