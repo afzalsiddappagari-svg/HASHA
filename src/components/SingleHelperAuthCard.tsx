@@ -1,7 +1,7 @@
 // Single-Helper Device-Locked Authentication Card for HASHA
 // 3 Clean Fields (No Language Dropdown) • Medical Teal (#0F766E) Focus Ring (Zero Orange Outline)
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useHashaStore } from '../store/useHashaStore';
 import { HashaLogo } from './HashaLogo';
+import { parseOnboardingSpeech } from '../engine/voiceParser';
+import { speakOnboardingWelcome } from '../engine/femaleVoiceEngine';
 
 interface SingleHelperAuthCardProps {
   onSuccess: () => void;
@@ -29,6 +31,13 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
 
   // Returning Login State (1 Field)
   const [enteredId, setEnteredId] = useState('');
+
+  // Voice Onboarding State
+  const [detectedLang, setDetectedLang] = useState('Telugu');
+  const [bcp47, setBcp47] = useState('te-IN');
+  const [isListeningVoice, setIsListeningVoice] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState('');
+  const recognitionRef = useRef<any>(null);
 
   // Focus tracking for Teal outline (Zero Orange)
   const [focusedField, setFocusedField] = useState<string | null>(null);
@@ -54,6 +63,65 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
     }
   }, []);
 
+  // Applies extracted speech entities and populates fields live
+  const applyOnboardingTranscript = (spokenText: string) => {
+    const res = parseOnboardingSpeech(spokenText);
+    if (res.fullName) setFullName(res.fullName);
+    if (res.uniqueId) setUniqueId(res.uniqueId);
+    if (res.mobileNumber) setMobileNumber(res.mobileNumber);
+    if (res.detectedLang) setDetectedLang(res.detectedLang);
+    if (res.bcp47) setBcp47(res.bcp47);
+
+    setVoiceNotice(`Detected: ${res.detectedLang} • ${res.fullName} • ${res.uniqueId} • ${res.mobileNumber}`);
+    setTimeout(() => setVoiceNotice(''), 6000);
+  };
+
+  // Toggle natural speech onboarding
+  const handleToggleVoiceOnboarding = () => {
+    if (isListeningVoice) {
+      setIsListeningVoice(false);
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {}
+      }
+      return;
+    }
+
+    if (typeof window !== 'undefined') {
+      const SpeechRecognition =
+        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      if (SpeechRecognition) {
+        try {
+          const rec = new SpeechRecognition();
+          rec.continuous = false;
+          rec.interimResults = false;
+          // Set to en-IN before registration so regional speech & English code-words both capture cleanly
+          rec.lang = 'en-IN';
+          rec.onresult = (e: any) => {
+            const transcript = e.results[0][0].transcript;
+            setIsListeningVoice(false);
+            if (transcript) {
+              applyOnboardingTranscript(transcript);
+            }
+          };
+          rec.onerror = () => setIsListeningVoice(false);
+          rec.onend = () => setIsListeningVoice(false);
+          rec.start();
+          recognitionRef.current = rec;
+          setIsListeningVoice(true);
+          setVoiceNotice('Listening... Speak Name, Mobile & ID');
+          return;
+        } catch (e) {
+          console.warn('SpeechRecognition error:', e);
+        }
+      }
+    }
+
+    setIsListeningVoice(true);
+    setVoiceNotice('Listening... Speak Name, Mobile & ID');
+  };
+
   // 1. Handle Create Account (Only 3 Fields)
   const handleCreateAccount = async () => {
     setErrorMsg('');
@@ -65,21 +133,24 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
       setErrorMsg('Enter Unique ID (e.g. ASHA-1042)');
       return;
     }
-    if (!mobileNumber.trim() || mobileNumber.replace(/\D/g, '').length < 10) {
-      setErrorMsg('Enter 10-Digit Mobile Number');
+    if (!mobileNumber.trim() || mobileNumber.replace(/\D/g, '').length < 7) {
+      setErrorMsg('Enter Mobile Number (minimum 7-10 digits)');
       return;
     }
 
     setIsSubmitting(true);
     const success = await registerHelper({
       fullName,
-      preferredLang: 'Telugu',
+      preferredLang: detectedLang,
+      primaryLang: bcp47,
       uniqueId,
       mobileNumber,
     });
     setIsSubmitting(false);
 
     if (success) {
+      // Speak immediate culturally respectful female greeting in detected language
+      speakOnboardingWelcome(fullName, detectedLang, bcp47);
       onSuccess();
     } else {
       setErrorMsg('Failed to create account. Try again.');
@@ -138,6 +209,50 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
       {!isRegistered ? (
         /* FIRST-TIME OPEN: Create Account Screen (3 Clean Fields Only) */
         <View style={styles.formContainer}>
+          {/* Voice Onboarding Button */}
+          <TouchableOpacity
+            style={[
+              styles.voiceOnboardingBtn,
+              isListeningVoice && styles.voiceOnboardingBtnActive,
+            ]}
+            onPress={handleToggleVoiceOnboarding}
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name={isListeningVoice ? 'mic' : 'mic-outline'}
+              size={20}
+              color={isListeningVoice ? '#DC2626' : '#0F766E'}
+            />
+            <Text
+              style={[
+                styles.voiceOnboardingText,
+                isListeningVoice && styles.voiceOnboardingTextActive,
+              ]}
+            >
+              {isListeningVoice ? 'Listening... Speak Now' : '🎙️ Tap & Speak Name, Mobile & ID'}
+            </Text>
+          </TouchableOpacity>
+
+          {/* Voice Feedback Banner */}
+          {voiceNotice ? (
+            <View style={styles.voiceNoticeBox}>
+              <Ionicons name="information-circle-outline" size={16} color="#0F766E" />
+              <Text style={styles.voiceNoticeText}>{voiceNotice}</Text>
+            </View>
+          ) : null}
+
+          {/* Quick Voice Demo Chip */}
+          <TouchableOpacity
+            style={styles.voiceDemoChip}
+            onPress={() => applyOnboardingTranscript('na peru ravi na mobile number 984 343 48 na id 412 45')}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.voiceDemoChipLabel}>Demo Voice:</Text>
+            <Text style={styles.voiceDemoChipText}>
+              "na peru ravi na mobile number 984 343 48 na id 412 45"
+            </Text>
+          </TouchableOpacity>
+
           {/* Field 1: Full Name */}
           <Text style={styles.fieldLabel}>Full Name</Text>
           <View
@@ -329,6 +444,70 @@ const styles = StyleSheet.create({
   },
   formContainer: {
     gap: 10,
+  },
+  voiceOnboardingBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F0FDFA',
+    borderWidth: 1.5,
+    borderColor: '#0F766E',
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    gap: 8,
+    marginBottom: 4,
+  },
+  voiceOnboardingBtnActive: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#EF4444',
+  },
+  voiceOnboardingText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0F766E',
+  },
+  voiceOnboardingTextActive: {
+    color: '#DC2626',
+  },
+  voiceNoticeBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#CCFBF1',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 6,
+    marginBottom: 4,
+  },
+  voiceNoticeText: {
+    fontSize: 12,
+    color: '#0F766E',
+    fontWeight: '600',
+    flex: 1,
+  },
+  voiceDemoChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 6,
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  voiceDemoChipLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  voiceDemoChipText: {
+    fontSize: 11,
+    color: '#334155',
+    fontStyle: 'italic',
+    flex: 1,
   },
   fieldLabel: {
     fontSize: 13,

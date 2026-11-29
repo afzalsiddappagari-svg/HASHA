@@ -31,12 +31,20 @@ export function detectSpokenLanguage(text: string): SpokenLanguageInfo {
   // 2. Transliterated / Romanized Lexical Matching
   const lower = text.toLowerCase();
 
-  const teluguWords = ['cheyyi', 'marchu', 'marchandi', 'inti', 'perutho', 'unna', 'ammayi', 'manishi', 'vayasu', 'jwaram', 'kaallu', 'vaapu', 'garbhini', 'nelala', 'ichamu', 'chupu'];
-  const hindiWords = ['karo', 'kar do', 'badlo', 'badal', 'ghar', 'naam', 'umar', 'mahina', 'bukhar', 'sujan', 'garbhvati', 'diya', 'bheja', 'hai'];
-  const tamilWords = ['sollunga', 'maatru', 'veedu', 'vayas', 'kaichal', 'veekkam', 'garpini', 'marundhu', 'kuduthen'];
-  const kannadaWords = ['heli', 'tiddhu', 'mane', 'jwara', 'oota', 'garbha', 'kaluhisidhevu'];
-  const bengaliWords = ['bolun', 'poriborton', 'bari', 'boyosh', 'jor', 'fola'];
-  const marathiWords = ['bola', 'badla', 'kholi', 'vaya', 'taap', 'sooj'];
+  const teluguWords = [
+    'cheyyi', 'marchu', 'marchandi', 'inti', 'perutho', 'unna', 'ammayi', 'manishi',
+    'vayasu', 'jwaram', 'kaallu', 'vaapu', 'garbhini', 'nelala', 'ichamu', 'chupu',
+    'na peru', 'peru', 'na mobile', 'na id', 'naa', 'chupinchu', 'choopinchu', 'ninna', 'eroju'
+  ];
+  const hindiWords = [
+    'karo', 'kar do', 'badlo', 'badal', 'ghar', 'naam', 'umar', 'mahina',
+    'bukhar', 'sujan', 'garbhvati', 'diya', 'bheja', 'hai', 'mera naam', 'mera', 'apna',
+    'dikhao', 'kholo', 'kal', 'aaj'
+  ];
+  const tamilWords = ['sollunga', 'maatru', 'veedu', 'vayas', 'kaichal', 'veekkam', 'garpini', 'marundhu', 'kuduthen', 'en peyar', 'peyar', 'kaattu', 'netru'];
+  const kannadaWords = ['heli', 'tiddhu', 'mane', 'jwara', 'oota', 'garbha', 'kaluhisidhevu', 'nanna hesaru', 'hesaru', 'thorisi'];
+  const bengaliWords = ['bolun', 'poriborton', 'bari', 'boyosh', 'jor', 'fola', 'amar naam', 'dekhao'];
+  const marathiWords = ['bola', 'badla', 'kholi', 'vaya', 'taap', 'sooj', 'dakhva'];
 
   let teScore = 0;
   let hiScore = 0;
@@ -491,4 +499,44 @@ export function speakExportConfirmation({
 
   speakFemaleVoice(replyText, bcp47);
   return { replyText, detectedLang: lang };
+}
+
+/**
+ * Speaks polite female cultural greeting immediately after Helper account creation
+ * (e.g. Telugu: "నమస్కారం రవి గారు", Hindi: "नमस्ते रवि जी", English: "Namaskaram Ravi garu")
+ */
+export function speakOnboardingWelcome(
+  helperName: string,
+  lang: string = 'Telugu',
+  bcp47: string = 'te-IN'
+): string {
+  const cleanName = helperName.trim().split(/\s+/)[0] || 'Padma';
+  let greeting = '';
+
+  switch (lang) {
+    case 'Hindi':
+      greeting = `नमस्ते ${cleanName} जी`;
+      break;
+    case 'Tamil':
+      greeting = `வணக்கம் ${cleanName} அவர்கள்`;
+      break;
+    case 'Kannada':
+      greeting = `ನಮಸ್ಕಾರ ${cleanName} ಅವರೇ`;
+      break;
+    case 'Bengali':
+      greeting = `নমস্কার ${cleanName} দিদি`;
+      break;
+    case 'Marathi':
+      greeting = `नमस्कार ${cleanName} ताई`;
+      break;
+    case 'English':
+      greeting = `Namaskaram ${cleanName} garu`;
+      break;
+    default: // Telugu
+      greeting = `నమస్కారం ${cleanName} గారు`;
+      break;
+  }
+
+  speakFemaleVoice(greeting, bcp47);
+  return greeting;
 }

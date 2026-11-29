@@ -10,6 +10,7 @@ export interface AshaHelper {
   uniqueId: string;
   mobileNumber: string;
   preferredLang?: string;
+  primaryLang?: string;
   createdAt: string;
 }
 
@@ -215,12 +216,14 @@ export function useHashaStore() {
     uniqueId: string;
     mobileNumber: string;
     preferredLang?: string;
+    primaryLang?: string;
   }): Promise<boolean> => {
     try {
       const cleanId = data.uniqueId.trim().toUpperCase();
       const newHelper: AshaHelper = {
         fullName: data.fullName.trim(),
         preferredLang: data.preferredLang || 'Telugu',
+        primaryLang: data.primaryLang || 'te-IN',
         uniqueId: cleanId,
         mobileNumber: data.mobileNumber.trim(),
         createdAt: new Date().toISOString(),

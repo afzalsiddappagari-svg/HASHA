@@ -2,6 +2,8 @@
 // Detects natural voice edits across all Indian languages without rigid templates
 // Supports Touchless Voice Navigation (OPEN_RECORDS/OPEN_VOICE), Date Queries, and Excel Export
 
+import { detectSpokenLanguage } from './femaleVoiceEngine';
+
 export type VoiceIntentMode =
   | 'ADD_VISIT'
   | 'EDIT_VISIT'
@@ -24,6 +26,270 @@ export interface ParsedVoiceResult {
     symptoms: string;
     action: string;
     priority: 'HIGH RISK' | 'ROUTINE';
+  };
+}
+
+export interface ParsedOnboardingResult {
+  fullName: string;
+  uniqueId: string;
+  mobileNumber: string;
+  detectedLang: string;
+  bcp47: string;
+  greetingText: string;
+}
+
+/**
+ * Normalizes spoken numbers and digit words across English and Indian languages:
+ * - English digits: zero, oh, one, two, three, four, five, six, seven, eight, nine
+ * - Phrases: double nine -> 99, triple zero -> 000, double X -> XX, triple X -> XXX
+ * - Indic digits (Telugu, Hindi, Tamil, Kannada, Bengali):
+ *     sunna/shunya/sonne/poojyam -> 0
+ *     okati/ek/ondru/onnu/ondu -> 1
+ *     rendu/do/irandu/eradu/dui -> 2
+ *     moodu/teen/moondru/moonu/mooru/tin -> 3
+ *     nalugu/char/chaar/naangu/naalu/naalku -> 4
+ *     aidu/ayidu/paanch/panch/aindhu/anju -> 5
+ *     aaru/chhah/chheh/chhoy -> 6
+ *     edu/yedu/saat/ezhu/elu -> 7
+ *     enimidi/aath/aat/ettu/entu -> 8
+ *     tommidi/nau/onbadhu/ombattu/noy -> 9
+ * - Unicode Indic numeral digits: ౦-౯ (Telugu), ०-९ (Devanagari), ௦-௯ (Tamil), ೦-೯ (Kannada), ০-৯ (Bengali)
+ * - Collapses whitespace/hyphens inside spoken number sequences:
+ *     "984 343 48" -> "98434348", "412 45" -> "41245", "9 8 4 3 4 3 4 8" -> "98434348"
+ */
+export function normalizeSpokenNumbers(text: string): string {
+  if (!text) return '';
+  let s = text;
+
+  // 1. Unicode Indic digits to ASCII 0-9
+  // Telugu numerals: \u0C66-\u0C6F
+  s = s.replace(/[\u0C66-\u0C6F]/g, (c) => String(c.charCodeAt(0) - 0x0C66));
+  // Devanagari numerals: \u0966-\u096F
+  s = s.replace(/[\u0966-\u096F]/g, (c) => String(c.charCodeAt(0) - 0x0966));
+  // Tamil numerals: \u0BE6-\u0BEF
+  s = s.replace(/[\u0BE6-\u0BEF]/g, (c) => String(c.charCodeAt(0) - 0x0BE6));
+  // Kannada numerals: \u0CE6-\u0CEF
+  s = s.replace(/[\u0CE6-\u0CEF]/g, (c) => String(c.charCodeAt(0) - 0x0CE6));
+  // Bengali numerals: \u09E6-\u09EF
+  s = s.replace(/[\u09E6-\u09EF]/g, (c) => String(c.charCodeAt(0) - 0x09E6));
+
+  // 2. Handle "double X" and "triple X" (e.g. "double nine" -> "nine nine", "double 9" -> "9 9")
+  s = s.replace(/\btriple\s+([a-zA-Z0-9]+)\b/gi, '$1 $1 $1');
+  s = s.replace(/\bdouble\s+([a-zA-Z0-9]+)\b/gi, '$1 $1');
+
+  // 3. Spoken digit words across Indian languages and English
+  const digitWordMap: [RegExp, string][] = [
+    // 0
+    [/\b(zero|sunna|shunya|sonne|poojyam|suzhiyam)\b/gi, '0'],
+    // 1
+    [/\b(one|okati|okkato|ek|ondru|onnu|ondu)\b/gi, '1'],
+    // 2
+    [/\b(two|rendu|do|irandu|eradu|dui)\b/gi, '2'],
+    // 3
+    [/\b(three|moodu|teen|moondru|moonu|mooru|tin)\b/gi, '3'],
+    // 4
+    [/\b(four|nalugu|char|chaar|naangu|naalu|naalku)\b/gi, '4'],
+    // 5
+    [/\b(five|aidu|ayidu|paanch|panch|aindhu|anju)\b/gi, '5'],
+    // 6
+    [/\b(six|aaru|chhah|chheh|cheh|chhoy)\b/gi, '6'],
+    // 7
+    [/\b(seven|edu|yedu|saat|ezhu|elu|sat)\b/gi, '7'],
+    // 8
+    [/\b(eight|enimidi|aath|aat|ettu|entu)\b/gi, '8'],
+    // 9
+    [/\b(nine|tommidi|nau|no|onbadhu|ombattu|noy)\b/gi, '9'],
+  ];
+
+  for (const [regex, digit] of digitWordMap) {
+    s = s.replace(regex, digit);
+  }
+
+  // Handle "oh" when surrounded by digits (e.g. "9 oh 2" -> "9 0 2")
+  s = s.replace(/(?<=\d\s*)oh(?=\s*\d)/gi, '0');
+
+  // 4. Collapse spaces and hyphens inside digit sequences:
+  // e.g. "984 343 48" -> "98434348", "412 45" -> "41245", "9-8-4" -> "984"
+  let prev = '';
+  while (prev !== s) {
+    prev = s;
+    s = s.replace(/(\d)[\s-]+(?=\d)/g, '$1');
+  }
+
+  return s;
+}
+
+/**
+ * Natural voice onboarding parser for first-time account creation:
+ * Extracts Helper Name, Unique ID, and Mobile Number from unscripted speech in any order & language.
+ * (e.g. "na peru ravi na mobile number 984 343 48 na id 412 45")
+ */
+export function parseOnboardingSpeech(transcript: string): ParsedOnboardingResult {
+  const raw = transcript.trim();
+  const normalized = normalizeSpokenNumbers(raw);
+
+  // 1. Language detection
+  const { lang, bcp47 } = detectSpokenLanguage(raw);
+
+  // 2. Extract Mobile Number (handles 8-12 digits and spaced digits)
+  let mobileNumber = '';
+  const labeledMobile = normalized.match(
+    /(?:mobile|phone|cell|ph|fon|number|nambaru|no)\s*(?:is|number|ani|ante|hai)?\s*:?\s*(\d{7,12})\b/i
+  );
+  if (labeledMobile && labeledMobile[1]) {
+    mobileNumber = labeledMobile[1];
+  } else {
+    const tenDigit = normalized.match(/\b([6-9]\d{9})\b/);
+    if (tenDigit && tenDigit[1]) {
+      mobileNumber = tenDigit[1];
+    } else {
+      const anyNumber = normalized.match(/\b\d{7,12}\b/);
+      if (anyNumber && anyNumber[0]) {
+        mobileNumber = anyNumber[0];
+      }
+    }
+  }
+
+  // 3. Extract Unique ID (handles "na id 41245", "id ASHA 502", "id ASHA-1042")
+  let uniqueId = '';
+  const labeledId = normalized.match(
+    /(?:id|helper\s*id|unique\s*id|i\s*d|aidi|code)\s*(?:is|number|ani|ante|hai)?\s*:?\s*([A-Za-z0-9_-]+(?:\s+[A-Za-z0-9_-]+)?)/i
+  );
+  if (labeledId && labeledId[1]) {
+    let candidate = labeledId[1].trim();
+    candidate = candidate.replace(/\s+(?:na|naa|maa|mera|meri|apna|en|nanna|my|mobile|phone|number|peru|naam)$/i, '').trim();
+    if (/^[A-Za-z]+\s+\d+$/i.test(candidate)) {
+      candidate = candidate.replace(/\s+/, '-');
+    } else {
+      candidate = candidate.replace(/\s+/g, '');
+    }
+    if (candidate && candidate !== mobileNumber) {
+      uniqueId = candidate.toUpperCase();
+    }
+  }
+
+  if (!uniqueId) {
+    // Look for any 3-8 digit or code token not equal to mobile
+    const tokens = normalized.split(/\s+/);
+    for (const t of tokens) {
+      if (t !== mobileNumber && /^(?:[A-Za-z]+-)?\d{3,8}$/.test(t)) {
+        uniqueId = t.toUpperCase();
+        break;
+      }
+    }
+  }
+
+  // 4. Extract Full Name
+  let stripped = raw;
+  if (mobileNumber) {
+    stripped = stripped.replace(new RegExp(mobileNumber, 'g'), ' ');
+  }
+  if (uniqueId) {
+    stripped = stripped.replace(new RegExp(uniqueId, 'gi'), ' ');
+  }
+
+  let fullName = '';
+  // Pattern 1: Telugu ("na peru ravi", "నా పేరు రవి")
+  const teMatch = stripped.match(/(?:na|maa|naa)?\s*(?:peru|per)\s*(?:is|ani|ante)?\s*([A-Za-z\u0C00-\u0C7F]+(?:\s+[A-Za-z\u0C00-\u0C7F]+)?)/i);
+  if (teMatch && teMatch[1]) {
+    fullName = teMatch[1].trim();
+  }
+
+  // Pattern 2: Hindi ("mera naam sunita hai", "मेरा नाम सुनीता")
+  if (!fullName) {
+    const hiMatch = stripped.match(/(?:mera|apna|meri)?\s*naam\s*(?:hai|is)?\s*([A-Za-z\u0900-\u097F]+(?:\s+[A-Za-z\u0900-\u097F]+)?)/i);
+    if (hiMatch && hiMatch[1]) {
+      fullName = hiMatch[1].trim().replace(/\bhai\b/gi, '').trim();
+    }
+  }
+
+  // Pattern 3: Tamil ("en peyar ravi", "என் பெயர் ரவி")
+  if (!fullName) {
+    const taMatch = stripped.match(/(?:en)?\s*peyar\s*(?:is)?\s*([A-Za-z\u0B80-\u0BFF]+(?:\s+[A-Za-z\u0B80-\u0BFF]+)?)/i);
+    if (taMatch && taMatch[1]) {
+      fullName = taMatch[1].trim();
+    }
+  }
+
+  // Pattern 4: Kannada ("nanna hesaru ravi", "ನನ್ನ ಹೆಸರು ರವಿ")
+  if (!fullName) {
+    const knMatch = stripped.match(/(?:nanna)?\s*hesaru\s*([A-Za-z\u0C80-\u0CFF]+(?:\s+[A-Za-z\u0C80-\u0CFF]+)?)/i);
+    if (knMatch && knMatch[1]) {
+      fullName = knMatch[1].trim();
+    }
+  }
+
+  // Pattern 5: English ("my name is ravi", "name is ravi")
+  if (!fullName) {
+    const enMatch = stripped.match(/(?:my\s*name\s*is|i\s*am|name\s*is|name)\s*([A-Za-z]+(?:\s+[A-Za-z]+)?)/i);
+    if (enMatch && enMatch[1]) {
+      fullName = enMatch[1].trim();
+    }
+  }
+
+  // Strip boundary/syntax words that might have been greedily captured as 2nd word
+  const stopWordsRegex = /\s+(?:na|naa|maa|mera|meri|apna|en|nanna|my|mobile|phone|cell|id|number|nambaru|hai|is|ani|ante)$/i;
+  fullName = fullName.replace(stopWordsRegex, '').trim();
+
+  // Fallback: strip syntax words and take remaining words
+  if (!fullName) {
+    const cleanWords = stripped
+      .replace(/(?:my|name|is|na|peru|per|mera|naam|hai|id|mobile|number|phone|ph|aidi|cell)/gi, ' ')
+      .replace(/[^a-zA-Z\u0C00-\u0C7F\u0900-\u097F\u0B80-\u0BFF\u0C80-\u0CFF\s]/g, ' ')
+      .trim()
+      .split(/\s+/)
+      .filter((w) => w.length >= 2);
+    if (cleanWords.length > 0) {
+      fullName = cleanWords[0];
+    }
+  }
+
+  // Capitalize name if English letters
+  if (fullName && /^[a-zA-Z\s]+$/.test(fullName)) {
+    fullName = fullName
+      .split(/\s+/)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+      .join(' ');
+  }
+
+  if (!fullName) {
+    fullName = 'Padma';
+  }
+
+  // 5. Generate polite cultural greeting
+  const cleanName = fullName.split(/\s+/)[0] || 'Padma';
+  let greetingText = '';
+  switch (lang) {
+    case 'Hindi':
+      greetingText = `नमस्ते ${cleanName} जी`;
+      break;
+    case 'Tamil':
+      greetingText = `வணக்கம் ${cleanName} அவர்கள்`;
+      break;
+    case 'Kannada':
+      greetingText = `ನಮಸ್ಕಾರ ${cleanName} ಅವರೇ`;
+      break;
+    case 'Bengali':
+      greetingText = `নমস্কার ${cleanName} দিদি`;
+      break;
+    case 'Marathi':
+      greetingText = `नमस्कार ${cleanName} ताई`;
+      break;
+    case 'English':
+      greetingText = `Namaskaram ${cleanName} garu`;
+      break;
+    default: // Telugu
+      greetingText = `నమస్కారం ${cleanName} గారు`;
+      break;
+  }
+
+  return {
+    fullName,
+    uniqueId: uniqueId || 'ASHA-1042',
+    mobileNumber: mobileNumber || '9876543210',
+    detectedLang: lang,
+    bcp47,
+    greetingText,
   };
 }
 
@@ -53,15 +319,16 @@ export function isVoiceEditIntent(text: string): boolean {
 }
 
 /**
- * Extracts a 10-digit Indian mobile number
+ * Extracts a 10-digit Indian mobile number (or standard labeled number) after digit normalization
  */
 export function extractMobileNumber(text: string): string {
-  const cleanDigits = text.replace(/[^0-9]/g, ' ');
+  const normalized = normalizeSpokenNumbers(text);
+  const cleanDigits = normalized.replace(/[^0-9]/g, ' ');
   const matches = cleanDigits.match(/\b([6-9]\d{9})\b/);
   if (matches && matches[1]) {
     return matches[1];
   }
-  const fallback = text.match(/\b(\d{10})\b/);
+  const fallback = cleanDigits.match(/\b(\d{7,12})\b/);
   if (fallback && fallback[1]) {
     return fallback[1];
   }
@@ -69,12 +336,13 @@ export function extractMobileNumber(text: string): string {
 }
 
 /**
- * Extracts age
+ * Extracts age after digit normalization
  */
 export function extractAge(text: string): string {
+  const normalized = normalizeSpokenNumbers(text);
   const match =
-    text.match(/(?:age|vayasu|vayas|umar|boyosh|aayu|vayassu)\s*(?:is|to|lo|change to)?\s*(\d+)/i) ||
-    text.match(/(\d+)\s*(?:years?|yellu|saal|varsh|bochor)/i);
+    normalized.match(/(?:age|vayasu|vayas|umar|boyosh|aayu|vayassu)\s*(?:is|to|lo|change to)?\s*(\d+)/i) ||
+    normalized.match(/(\d+)\s*(?:years?|yellu|saal|varsh|bochor)/i);
   return match && match[1] ? match[1] : '—';
 }
 

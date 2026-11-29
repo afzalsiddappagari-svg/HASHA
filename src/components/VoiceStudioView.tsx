@@ -93,6 +93,7 @@ export const VoiceStudioView: React.FC = () => {
           const recognition = new SpeechRecognition();
           recognition.continuous = true;
           recognition.interimResults = true;
+          recognition.lang = registeredHelper?.primaryLang || 'en-IN';
 
           recognition.onresult = (event: any) => {
             let finalTranscript = '';

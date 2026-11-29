@@ -143,6 +143,7 @@ export const RecordsTableView: React.FC = () => {
           const rec = new SpeechRecognition();
           rec.continuous = false;
           rec.interimResults = false;
+          rec.lang = registeredHelper?.primaryLang || 'en-IN';
           rec.onresult = (e: any) => {
             const transcript = e.results[0][0].transcript;
             setIsListening(false);
