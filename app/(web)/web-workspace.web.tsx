@@ -16,7 +16,7 @@ export default function WebWorkspace() {
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
 
-  const { isLoggedIn, isLoaded, registeredWorker, activeTab, setActiveTab, logout } = useHashaStore();
+  const { isLoggedIn, isLoaded, registeredHelper, activeTab, setActiveTab, logout } = useHashaStore();
 
   if (isLoaded && !isLoggedIn) {
     return <Redirect href="/web-login" />;
@@ -27,8 +27,8 @@ export default function WebWorkspace() {
     router.replace('/web-login');
   };
 
-  const workerName = registeredWorker?.fullName || 'Padma';
-  const workerId = registeredWorker?.uniqueId || 'ASHA-1042';
+  const helperName = registeredHelper?.fullName || 'Padma';
+  const helperId = registeredHelper?.uniqueId || 'ASHA-1042';
 
   if (isMobile) {
     // MOBILE VIEWPORT LAYOUT:
@@ -44,7 +44,7 @@ export default function WebWorkspace() {
           </View>
           <View style={styles.mobileProfileBadge}>
             <Text style={styles.mobileProfileText} numberOfLines={1}>
-              {workerName} • {workerId}
+              {helperName} • {helperId}
             </Text>
             <TouchableOpacity
               onPress={handleLogout}
@@ -148,10 +148,10 @@ export default function WebWorkspace() {
             </View>
             <View style={styles.profileInfo}>
               <Text style={styles.profileName} numberOfLines={1}>
-                {workerName}
+                {helperName}
               </Text>
               <Text style={styles.profileId} numberOfLines={1}>
-                {workerId}
+                {helperId}
               </Text>
             </View>
             <TouchableOpacity

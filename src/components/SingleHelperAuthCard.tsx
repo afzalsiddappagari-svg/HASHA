@@ -1,4 +1,4 @@
-// Single-Worker Device-Locked Authentication Card for HASHA
+// Single-Helper Device-Locked Authentication Card for HASHA
 // 3 Clean Fields (No Language Dropdown) • Medical Teal (#0F766E) Focus Ring (Zero Orange Outline)
 
 import React, { useState, useEffect } from 'react';
@@ -15,12 +15,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useHashaStore } from '../store/useHashaStore';
 import { HashaLogo } from './HashaLogo';
 
-interface SingleWorkerAuthCardProps {
+interface SingleHelperAuthCardProps {
   onSuccess: () => void;
 }
 
-export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSuccess }) => {
-  const { isRegistered, registeredWorker, registerWorker, loginWithId, resetDeviceRegistration } = useHashaStore();
+export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSuccess }) => {
+  const { isRegistered, registeredHelper, registerHelper, loginWithId, resetDeviceRegistration } = useHashaStore();
 
   // Create Account State (3 Clean Fields Only)
   const [fullName, setFullName] = useState('');
@@ -71,7 +71,7 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
     }
 
     setIsSubmitting(true);
-    const success = await registerWorker({
+    const success = await registerHelper({
       fullName,
       preferredLang: 'Telugu',
       uniqueId,
@@ -112,8 +112,8 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
   };
 
   const handlePrefillId = () => {
-    if (registeredWorker) {
-      setEnteredId(registeredWorker.uniqueId);
+    if (registeredHelper) {
+      setEnteredId(registeredHelper.uniqueId);
     }
   };
 
@@ -125,7 +125,7 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
       </View>
 
       <Text style={styles.cardTitle}>
-        {isRegistered ? 'Worker Login' : 'Create Account'}
+        {isRegistered ? 'Helper Login' : 'Create Account'}
       </Text>
 
       {errorMsg ? (
@@ -266,7 +266,7 @@ export const SingleWorkerAuthCard: React.FC<SingleWorkerAuthCardProps> = ({ onSu
             activeOpacity={0.7}
           >
             <Text style={styles.helperText}>
-              Fill ID ({registeredWorker?.uniqueId || 'ASHA-1042'})
+              Fill ID ({registeredHelper?.uniqueId || 'ASHA-1042'})
             </Text>
           </TouchableOpacity>
 

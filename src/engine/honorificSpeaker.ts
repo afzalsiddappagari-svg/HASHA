@@ -1,4 +1,4 @@
-// Culturally Respectful AI Voice Engine for Frontline Health Workers
+// Culturally Respectful AI Voice Engine for Frontline Health Helpers
 // Covers all 22 Scheduled Indian Languages + Indian English
 
 export type RegionalLangCode = string;
@@ -54,7 +54,7 @@ export function getLanguageOption(langIdentifier: string): LanguageOption {
 }
 
 /**
- * Formats worker's name with their regional respectful honorific
+ * Formats helper's name with their regional respectful honorific
  * (e.g. "Padma" -> "Padma garu" in Telugu, "Padma ji" in Hindi)
  */
 export function formatRespectfulName(fullName: string, langIdentifier: string = 'te'): string {
@@ -107,7 +107,7 @@ export function speakVoiceFeedback(text: string, langIdentifier: string = 'te') 
 }
 
 /**
- * Polite greeting immediately spoken when worker taps the 🎙️ mic button
+ * Polite greeting immediately spoken when helper taps the 🎙️ mic button
  * e.g. "Namaskaram Padma garu, cheppandi" (Telugu) or "Namaste Padma ji, bataiye" (Hindi)
  */
 export function speakMicGreeting(fullName: string, langIdentifier: string = 'te') {

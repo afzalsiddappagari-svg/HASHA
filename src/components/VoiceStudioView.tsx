@@ -26,7 +26,7 @@ import { useRouter } from 'expo-router';
 
 export const VoiceStudioView: React.FC = () => {
   const {
-    registeredWorker,
+    registeredHelper,
     addRecord,
     compoundUpdateRecord,
     selectedDate,
@@ -50,7 +50,7 @@ export const VoiceStudioView: React.FC = () => {
 
   const recognitionRef = useRef<any>(null);
 
-  const workerName = registeredWorker?.fullName || 'Padma';
+  const helperName = registeredHelper?.fullName || 'Padma';
 
   // Injects CSS on Web to eliminate any default orange focus outlines
   useEffect(() => {
@@ -81,7 +81,7 @@ export const VoiceStudioView: React.FC = () => {
 
   const startRecording = () => {
     // 1. Immediately speak polite female AI greeting
-    speakFemaleMicGreeting(workerName, transcript);
+    speakFemaleMicGreeting(helperName, transcript);
 
     // 2. Browser SpeechRecognition if on Web
     if (typeof window !== 'undefined') {
@@ -154,7 +154,7 @@ export const VoiceStudioView: React.FC = () => {
         } catch {}
       }
       const { replyText } = speakNavigationConfirmation({
-        workerName,
+        helperName,
         targetTab: 'records',
         spokenText: spokenUtterance,
       });
@@ -170,7 +170,7 @@ export const VoiceStudioView: React.FC = () => {
         } catch {}
       }
       const { replyText } = speakNavigationConfirmation({
-        workerName,
+        helperName,
         targetTab: 'voice',
         spokenText: spokenUtterance,
       });
@@ -189,7 +189,7 @@ export const VoiceStudioView: React.FC = () => {
       }
       const recordsForDate = getRecordsForDate(targetDate);
       const { replyText } = speakDateQueryConfirmation({
-        workerName,
+        helperName,
         date: targetDate,
         count: recordsForDate.length,
         spokenText: spokenUtterance,
@@ -199,15 +199,15 @@ export const VoiceStudioView: React.FC = () => {
     }
     // Intent 3: EXPORT_EXCEL (Touchless Excel Download)
     else if (result.mode === 'EXPORT_EXCEL') {
-      const workerId = registeredWorker?.uniqueId || 'ASHA-1042';
+      const helperId = registeredHelper?.uniqueId || 'ASHA-1042';
       await exportRecordsToExcel({
-        uniqueId: workerId,
-        workerName,
+        uniqueId: helperId,
+        helperName,
         selectedDate,
         records: getFilteredRecords(),
       });
       const { replyText } = speakExportConfirmation({
-        workerName,
+        helperName,
         date: selectedDate,
         spokenText: spokenUtterance,
       });
@@ -229,7 +229,7 @@ export const VoiceStudioView: React.FC = () => {
 
       if (editResult.found && editResult.record) {
         const { replyText } = speakDynamicConfirmation({
-          workerName,
+          helperName,
           patientName: editResult.record.patientName,
           isEdit: true,
           fieldSummary: result.summary,
@@ -256,7 +256,7 @@ export const VoiceStudioView: React.FC = () => {
       });
 
       const { replyText } = speakDynamicConfirmation({
-        workerName,
+        helperName,
         patientName: result.record.patientName,
         isEdit: false,
         spokenText: spokenUtterance,

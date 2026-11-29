@@ -7,7 +7,7 @@ import { PatientRecord } from '../store/useHashaStore';
 
 export interface ExcelExportOptions {
   uniqueId: string;
-  workerName: string;
+  helperName: string;
   selectedDate: string;
   records: PatientRecord[];
 }
@@ -16,7 +16,7 @@ export const exportGovtExcelRegister = exportRecordsToExcel;
 
 export async function exportRecordsToExcel({
   uniqueId,
-  workerName,
+  helperName,
   selectedDate,
   records,
 }: ExcelExportOptions): Promise<{ success: boolean; filename: string }> {
@@ -25,7 +25,7 @@ export async function exportRecordsToExcel({
   // Build Sheet Rows
   const sheetData: any[][] = [
     ['NATIONAL HEALTH MISSION (NHM) • ASHA DAILY FIELD REGISTER'],
-    [`Worker: ${workerName} | Unique ID: ${uniqueId} | Date: ${selectedDate}`],
+    [`ASHA Helper Name: ${helperName} | ASHA Helper ID: ${uniqueId} | Date: ${selectedDate}`],
     [],
     ['#', 'Date', 'Patient Name', 'Mobile Number', 'Age', 'Symptoms (English)', 'Action / Referral', 'Priority'],
   ];

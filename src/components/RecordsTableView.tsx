@@ -25,7 +25,7 @@ import { useRouter } from 'expo-router';
 
 export const RecordsTableView: React.FC = () => {
   const {
-    registeredWorker,
+    registeredHelper,
     selectedDate,
     setSelectedDate,
     setActiveTab,
@@ -51,15 +51,15 @@ export const RecordsTableView: React.FC = () => {
   const dates = getAvailableDates();
   const records = getFilteredRecords();
 
-  const workerId = registeredWorker?.uniqueId || 'ASHA-1042';
-  const workerName = registeredWorker?.fullName || 'Padma';
+  const helperId = registeredHelper?.uniqueId || 'ASHA-1042';
+  const helperName = registeredHelper?.fullName || 'Padma';
 
   const handleExport = async () => {
     setIsExporting(true);
     setExportNotice('');
     const result = await exportRecordsToExcel({
-      uniqueId: workerId,
-      workerName,
+      uniqueId: helperId,
+      helperName,
       selectedDate,
       records,
     });
@@ -83,7 +83,7 @@ export const RecordsTableView: React.FC = () => {
         } catch {}
       }
       const { replyText } = speakNavigationConfirmation({
-        workerName,
+        helperName,
         targetTab: 'voice',
         spokenText: query,
       });
@@ -94,7 +94,7 @@ export const RecordsTableView: React.FC = () => {
       setSelectedDate(targetDate);
       const count = getRecordsForDate(targetDate).length;
       const { replyText } = speakDateQueryConfirmation({
-        workerName,
+        helperName,
         date: targetDate,
         count,
         spokenText: query,
@@ -104,7 +104,7 @@ export const RecordsTableView: React.FC = () => {
     } else if (result.mode === 'EXPORT_EXCEL') {
       await handleExport();
       const { replyText } = speakExportConfirmation({
-        workerName,
+        helperName,
         date: selectedDate,
         spokenText: query,
       });
@@ -112,7 +112,7 @@ export const RecordsTableView: React.FC = () => {
       setTimeout(() => setVoiceNotice(''), 4000);
     } else if (result.mode === 'OPEN_RECORDS') {
       const { replyText } = speakNavigationConfirmation({
-        workerName,
+        helperName,
         targetTab: 'records',
         spokenText: query,
       });
@@ -133,7 +133,7 @@ export const RecordsTableView: React.FC = () => {
       return;
     }
 
-    speakFemaleMicGreeting(workerName);
+    speakFemaleMicGreeting(helperName);
 
     if (typeof window !== 'undefined') {
       const SpeechRecognition =

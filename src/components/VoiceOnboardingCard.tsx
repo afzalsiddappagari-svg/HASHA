@@ -1,1 +1,1 @@
-export { SingleWorkerAuthCard as VoiceOnboardingCard } from './SingleWorkerAuthCard';
+export { SingleHelperAuthCard as VoiceOnboardingCard } from './SingleHelperAuthCard';

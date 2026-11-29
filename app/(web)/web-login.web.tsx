@@ -1,11 +1,11 @@
 // Web Login Screen for HASHA
-// Displays SingleWorkerAuthCard centered on clean clinical canvas
+// Displays SingleHelperAuthCard centered on clean clinical canvas
 
 import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useRouter, Redirect } from 'expo-router';
 import { useHashaStore } from '../../src/store/useHashaStore';
-import { SingleWorkerAuthCard } from '../../src/components/SingleWorkerAuthCard';
+import { SingleHelperAuthCard } from '../../src/components/SingleHelperAuthCard';
 
 export default function WebLoginScreen() {
   const router = useRouter();
@@ -21,7 +21,7 @@ export default function WebLoginScreen() {
 
   return (
     <View style={styles.container}>
-      <SingleWorkerAuthCard onSuccess={handleSuccess} />
+      <SingleHelperAuthCard onSuccess={handleSuccess} />
     </View>
   );
 }

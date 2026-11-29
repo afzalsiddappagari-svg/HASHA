@@ -1,17 +1,19 @@
-// Single-Worker Account & Compound Data Store for HASHA
-// Enforces Single-Employee Device Lock & Keyed Patient Records
+// Single-Helper Account & Compound Data Store for HASHA
+// Enforces Single-Helper Device Lock & Keyed Patient Records
 
 import { useState, useEffect } from 'react';
 import { Platform } from 'react-native';
 import { formatRespectfulName, speakMicGreeting, speakCompoundEditConfirmation } from '../engine/honorificSpeaker';
 
-export interface AshaWorker {
+export interface AshaHelper {
   fullName: string;
   uniqueId: string;
   mobileNumber: string;
   preferredLang?: string;
   createdAt: string;
 }
+
+export type HelperProfile = AshaHelper;
 
 export interface PatientRecord {
   id: string;
@@ -26,7 +28,7 @@ export interface PatientRecord {
 }
 
 const STORAGE_KEYS = {
-  REGISTERED_WORKER: '@hasha_registered_worker',
+  REGISTERED_HELPER: '@hasha_registered_helper',
   CURRENT_SESSION: '@hasha_current_session',
   recordsKey: (uniqueId: string) => `@hasha_records_${uniqueId.trim().toUpperCase()}`,
 };
@@ -141,7 +143,7 @@ export const SEED_PATIENT_RECORDS: PatientRecord[] = [
 ];
 
 // In-Memory Shared State
-let globalRegisteredWorker: AshaWorker | null = null;
+let globalRegisteredHelper: AshaHelper | null = null;
 let globalIsLoggedIn: boolean = false;
 let globalRecords: PatientRecord[] = [];
 let globalIsLoaded: boolean = false;
@@ -158,27 +160,27 @@ function notify() {
 // Initial storage hydration
 async function initStore() {
   try {
-    const registeredJson = await storage.getItem(STORAGE_KEYS.REGISTERED_WORKER);
+    const registeredJson = await storage.getItem(STORAGE_KEYS.REGISTERED_HELPER);
     if (registeredJson) {
-      globalRegisteredWorker = JSON.parse(registeredJson);
+      globalRegisteredHelper = JSON.parse(registeredJson);
     }
 
     const sessionJson = await storage.getItem(STORAGE_KEYS.CURRENT_SESSION);
-    if (sessionJson && globalRegisteredWorker) {
+    if (sessionJson && globalRegisteredHelper) {
       const session = JSON.parse(sessionJson);
-      if (session.uniqueId === globalRegisteredWorker.uniqueId) {
+      if (session.uniqueId === globalRegisteredHelper.uniqueId) {
         globalIsLoggedIn = true;
       }
     }
 
-    // Load records for active worker
-    if (globalRegisteredWorker) {
-      const key = STORAGE_KEYS.recordsKey(globalRegisteredWorker.uniqueId);
+    // Load records for active helper
+    if (globalRegisteredHelper) {
+      const key = STORAGE_KEYS.recordsKey(globalRegisteredHelper.uniqueId);
       const recordsJson = await storage.getItem(key);
       if (recordsJson) {
         globalRecords = JSON.parse(recordsJson);
       } else {
-        // Seed initial records for new worker
+        // Seed initial records for new helper
         globalRecords = [...SEED_PATIENT_RECORDS];
         await storage.setItem(key, JSON.stringify(globalRecords));
       }
@@ -205,10 +207,10 @@ export function useHashaStore() {
   }, []);
 
   /**
-   * Registers the single worker on this device permanently.
+   * Registers the single helper on this device permanently.
    * Lock Rule: Once registered, no other account can be created.
    */
-  const registerWorker = async (data: {
+  const registerHelper = async (data: {
     fullName: string;
     uniqueId: string;
     mobileNumber: string;
@@ -216,7 +218,7 @@ export function useHashaStore() {
   }): Promise<boolean> => {
     try {
       const cleanId = data.uniqueId.trim().toUpperCase();
-      const newWorker: AshaWorker = {
+      const newHelper: AshaHelper = {
         fullName: data.fullName.trim(),
         preferredLang: data.preferredLang || 'Telugu',
         uniqueId: cleanId,
@@ -224,18 +226,18 @@ export function useHashaStore() {
         createdAt: new Date().toISOString(),
       };
 
-      globalRegisteredWorker = newWorker;
+      globalRegisteredHelper = newHelper;
       globalIsLoggedIn = true;
       globalRecords = [...SEED_PATIENT_RECORDS];
 
-      await storage.setItem(STORAGE_KEYS.REGISTERED_WORKER, JSON.stringify(newWorker));
+      await storage.setItem(STORAGE_KEYS.REGISTERED_HELPER, JSON.stringify(newHelper));
       await storage.setItem(STORAGE_KEYS.CURRENT_SESSION, JSON.stringify({ uniqueId: cleanId }));
       await storage.setItem(STORAGE_KEYS.recordsKey(cleanId), JSON.stringify(globalRecords));
 
       notify();
       return true;
     } catch (err) {
-      console.warn('Register worker error:', err);
+      console.warn('Register helper error:', err);
       return false;
     }
   };
@@ -244,9 +246,9 @@ export function useHashaStore() {
    * Logs in returning user via Unique ID only
    */
   const loginWithId = async (enteredId: string): Promise<boolean> => {
-    if (!globalRegisteredWorker) return false;
+    if (!globalRegisteredHelper) return false;
     const cleanId = enteredId.trim().toUpperCase();
-    if (cleanId === globalRegisteredWorker.uniqueId.toUpperCase()) {
+    if (cleanId === globalRegisteredHelper.uniqueId.toUpperCase()) {
       globalIsLoggedIn = true;
       await storage.setItem(STORAGE_KEYS.CURRENT_SESSION, JSON.stringify({ uniqueId: cleanId }));
 
@@ -278,10 +280,10 @@ export function useHashaStore() {
    * Resets device registration (returns device to 3-field Create Account screen)
    */
   const resetDeviceRegistration = async () => {
-    globalRegisteredWorker = null;
+    globalRegisteredHelper = null;
     globalIsLoggedIn = false;
     globalRecords = [...SEED_PATIENT_RECORDS];
-    await storage.removeItem(STORAGE_KEYS.REGISTERED_WORKER);
+    await storage.removeItem(STORAGE_KEYS.REGISTERED_HELPER);
     await storage.removeItem(STORAGE_KEYS.CURRENT_SESSION);
     notify();
   };
@@ -348,8 +350,8 @@ export function useHashaStore() {
     };
 
     globalRecords = [newRecord, ...globalRecords];
-    if (globalRegisteredWorker) {
-      await storage.setItem(STORAGE_KEYS.recordsKey(globalRegisteredWorker.uniqueId), JSON.stringify(globalRecords));
+    if (globalRegisteredHelper) {
+      await storage.setItem(STORAGE_KEYS.recordsKey(globalRegisteredHelper.uniqueId), JSON.stringify(globalRecords));
     }
     notify();
     return id;
@@ -398,9 +400,9 @@ export function useHashaStore() {
 
       globalLastUpdatedId = updated.id;
 
-      if (globalRegisteredWorker) {
+      if (globalRegisteredHelper) {
         await storage.setItem(
-          STORAGE_KEYS.recordsKey(globalRegisteredWorker.uniqueId),
+          STORAGE_KEYS.recordsKey(globalRegisteredHelper.uniqueId),
           JSON.stringify(globalRecords)
         );
       }
@@ -425,22 +427,22 @@ export function useHashaStore() {
    */
   const deleteRecord = async (id: string) => {
     globalRecords = globalRecords.filter((r) => r.id !== id);
-    if (globalRegisteredWorker) {
-      await storage.setItem(STORAGE_KEYS.recordsKey(globalRegisteredWorker.uniqueId), JSON.stringify(globalRecords));
+    if (globalRegisteredHelper) {
+      await storage.setItem(STORAGE_KEYS.recordsKey(globalRegisteredHelper.uniqueId), JSON.stringify(globalRecords));
     }
     notify();
   };
 
   return {
-    registeredWorker: globalRegisteredWorker,
-    isRegistered: !!globalRegisteredWorker,
+    registeredHelper: globalRegisteredHelper,
+    isRegistered: !!globalRegisteredHelper,
     isLoggedIn: globalIsLoggedIn,
     isLoaded: globalIsLoaded,
     records: globalRecords,
     activeTab: globalActiveTab,
     selectedDate: globalSelectedDate,
     lastUpdatedId: globalLastUpdatedId,
-    registerWorker,
+    registerHelper,
     loginWithId,
     logout,
     resetDeviceRegistration,

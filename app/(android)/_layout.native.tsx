@@ -12,15 +12,15 @@ import { useHashaStore } from '../../src/store/useHashaStore';
 
 export default function AndroidTabsLayout() {
   const router = useRouter();
-  const { registeredWorker, isLoggedIn, logout } = useHashaStore();
+  const { registeredHelper, isLoggedIn, logout } = useHashaStore();
 
   const handleLogout = async () => {
     await logout();
     router.replace('/(android)/login');
   };
 
-  const workerName = registeredWorker?.fullName || 'Padma';
-  const workerId = registeredWorker?.uniqueId || 'ASHA-1042';
+  const helperName = registeredHelper?.fullName || 'Padma';
+  const helperId = registeredHelper?.uniqueId || 'ASHA-1042';
 
   return (
     <SafeAreaView style={styles.safeContainer} edges={['top', 'left', 'right']}>
@@ -35,7 +35,7 @@ export default function AndroidTabsLayout() {
         {isLoggedIn && (
           <View style={styles.profileBadge}>
             <Text style={styles.profileText} numberOfLines={1}>
-              {workerName} • {workerId}
+              {helperName} • {helperId}
             </Text>
             <TouchableOpacity
               onPress={handleLogout}

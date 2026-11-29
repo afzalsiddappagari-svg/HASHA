@@ -145,23 +145,23 @@ export function speakFemaleVoice(text: string, bcp47: string = 'te-IN') {
 }
 
 /**
- * Speaks dynamic confirmation in the exact same language the worker just spoke
+ * Speaks dynamic confirmation in the exact same language the helper just spoke
  */
 export function speakDynamicConfirmation({
-  workerName,
+  helperName,
   patientName,
   isEdit,
   fieldSummary,
   spokenText,
 }: {
-  workerName: string;
+  helperName: string;
   patientName: string;
   isEdit: boolean;
   fieldSummary?: string;
   spokenText: string;
 }): { replyText: string; detectedLang: string } {
   const { lang, bcp47 } = detectSpokenLanguage(spokenText);
-  const cleanWorker = workerName.trim().split(/\s+/)[0] || 'Padma';
+  const cleanHelper = helperName.trim().split(/\s+/)[0] || 'Padma';
   const cleanPatient = patientName.trim().split(/\s+/)[0] || 'Patient';
 
   let replyText = '';
@@ -169,68 +169,68 @@ export function speakDynamicConfirmation({
   switch (lang) {
     case 'Telugu':
       replyText = isEdit
-        ? `${cleanWorker} గారు, ${cleanPatient} వివరాలు మార్చాను.`
-        : `సరే ${cleanWorker} గారు, ${cleanPatient} వివరాలు నమోదు చేశాను.`;
+        ? `${cleanHelper} గారు, ${cleanPatient} వివరాలు మార్చాను.`
+        : `సరే ${cleanHelper} గారు, ${cleanPatient} వివరాలు నమోదు చేశాను.`;
       break;
 
     case 'Hindi':
       replyText = isEdit
-        ? `${cleanWorker} जी, ${cleanPatient} की जानकारी बदल दी गई है।`
-        : `ठीक है ${cleanWorker} जी, ${cleanPatient} की जानकारी दर्ज कर दी गई है।`;
+        ? `${cleanHelper} जी, ${cleanPatient} की जानकारी बदल दी गई है।`
+        : `ठीक है ${cleanHelper} जी, ${cleanPatient} की जानकारी दर्ज कर दी गई है।`;
       break;
 
     case 'Tamil':
       replyText = isEdit
-        ? `${cleanWorker} அவர்கள், ${cleanPatient} விவரங்கள் மாற்றப்பட்டுள்ளன.`
-        : `சரி ${cleanWorker} அவர்கள், ${cleanPatient} விவரங்கள் பதிவு செய்யப்பட்டுள்ளன.`;
+        ? `${cleanHelper} அவர்கள், ${cleanPatient} விவரங்கள் மாற்றப்பட்டுள்ளன.`
+        : `சரி ${cleanHelper} அவர்கள், ${cleanPatient} விவரங்கள் பதிவு செய்யப்பட்டுள்ளன.`;
       break;
 
     case 'Kannada':
       replyText = isEdit
-        ? `${cleanWorker} ಅವರೇ, ${cleanPatient} ವಿವರಗಳನ್ನು ಬದಲಾಯಿಸಲಾಗಿದೆ.`
-        : `ಸರಿ ${cleanWorker} ಅವರೇ, ${cleanPatient} ವಿವರಗಳನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ.`;
+        ? `${cleanHelper} ಅವರೇ, ${cleanPatient} ವಿವರಗಳನ್ನು ಬದಲಾಯಿಸಲಾಗಿದೆ.`
+        : `ಸರಿ ${cleanHelper} ಅವರೇ, ${cleanPatient} ವಿವರಗಳನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ.`;
       break;
 
     case 'Malayalam':
       replyText = isEdit
-        ? `${cleanWorker} ചേച്ചി, ${cleanPatient} വിവരങ്ങൾ മാറ്റി.`
-        : `ശരി ${cleanWorker} ചേച്ചി, ${cleanPatient} വിവരങ്ങൾ രേഖപ്പെടുത്തി.`;
+        ? `${cleanHelper} ചേച്ചി, ${cleanPatient} വിവരങ്ങൾ മാറ്റി.`
+        : `ശരി ${cleanHelper} ചേച്ചി, ${cleanPatient} വിവരങ്ങൾ രേഖപ്പെടുത്തി.`;
       break;
 
     case 'Bengali':
       replyText = isEdit
-        ? `${cleanWorker} দিদি, ${cleanPatient} তথ্য পরিবর্তন করা হয়েছে।`
-        : `ঠিক আছে ${cleanWorker} দিদি, ${cleanPatient} তথ্য সংরক্ষণ করা হয়েছে।`;
+        ? `${cleanHelper} দিদি, ${cleanPatient} তথ্য পরিবর্তন করা হয়েছে।`
+        : `ঠিক আছে ${cleanHelper} দিদি, ${cleanPatient} তথ্য সংরক্ষণ করা হয়েছে।`;
       break;
 
     case 'Marathi':
       replyText = isEdit
-        ? `${cleanWorker} ताई, ${cleanPatient} माहिती बदलली आहे.`
-        : `ठीक आहे ${cleanWorker} ताई, ${cleanPatient} माहिती नोंदवली आहे.`;
+        ? `${cleanHelper} ताई, ${cleanPatient} माहिती बदलली आहे.`
+        : `ठीक आहे ${cleanHelper} ताई, ${cleanPatient} माहिती नोंदवली आहे.`;
       break;
 
     case 'Gujarati':
       replyText = isEdit
-        ? `${cleanWorker} બેન, ${cleanPatient} ની વિગતો બદલી છે.`
-        : `બરાબર ${cleanWorker} બેન, ${cleanPatient} ની વિગતો નોંધી લેવામાં આવી છે.`;
+        ? `${cleanHelper} બેન, ${cleanPatient} ની વિગતો બદલી છે.`
+        : `બરાબર ${cleanHelper} બેન, ${cleanPatient} ની વિગતો નોંધી લેવામાં આવી છે.`;
       break;
 
     case 'Punjabi':
       replyText = isEdit
-        ? `${cleanWorker} ਜੀ, ${cleanPatient} ਦੇ ਵੇਰਵੇ ਬਦਲ ਦਿੱਤੇ ਗਏ ਹਨ।`
-        : `ਠੀਕ ਹੈ ${cleanWorker} ਜੀ, ${cleanPatient} ਦੀ ਜਾਣਕਾਰੀ ਦਰਜ ਕਰ ਲਈ ਗਈ ਹੈ।`;
+        ? `${cleanHelper} ਜੀ, ${cleanPatient} ਦੇ ਵੇਰਵੇ ਬਦਲ ਦਿੱਤੇ ਗਏ ਹਨ।`
+        : `ਠੀਕ ਹੈ ${cleanHelper} ਜੀ, ${cleanPatient} ਦੀ ਜਾਣਕਾਰੀ ਦਰਜ ਕਰ ਲਈ ਗਈ ਹੈ।`;
       break;
 
     case 'Odia':
       replyText = isEdit
-        ? `${cleanWorker} ଅପା, ${cleanPatient} ବିବରଣୀ ବଦଳାଗଲା।`
-        : `ଠିକ ଅଛି ${cleanWorker} ଅପା, ${cleanPatient} ବିବରଣୀ ରେକର୍ଡ କରାଯାଇଛି।`;
+        ? `${cleanHelper} ଅପା, ${cleanPatient} ବିବରଣୀ ବଦଳାଗଲା।`
+        : `ଠିକ ଅଛି ${cleanHelper} ଅପା, ${cleanPatient} ବିବରଣୀ ରେକର୍ଡ କରାଯାଇଛି।`;
       break;
 
     default: // English
       replyText = isEdit
-        ? `Done ${cleanWorker} garu, updated ${cleanPatient}'s details.`
-        : `Done ${cleanWorker} garu, saved ${cleanPatient}'s record.`;
+        ? `Done ${cleanHelper} garu, updated ${cleanPatient}'s details.`
+        : `Done ${cleanHelper} garu, saved ${cleanPatient}'s record.`;
       break;
   }
 
@@ -239,38 +239,38 @@ export function speakDynamicConfirmation({
 }
 
 /**
- * Speaks polite female AI greeting when the worker taps the microphone button
+ * Speaks polite female AI greeting when the helper taps the microphone button
  */
-export function speakFemaleMicGreeting(workerName: string, lastSpokenText: string = ''): string {
+export function speakFemaleMicGreeting(helperName: string, lastSpokenText: string = ''): string {
   const { lang, bcp47 } = detectSpokenLanguage(lastSpokenText);
-  const cleanWorker = workerName.trim().split(/\s+/)[0] || 'Padma';
+  const cleanHelper = helperName.trim().split(/\s+/)[0] || 'Padma';
 
   let greeting = '';
 
   switch (lang) {
     case 'Hindi':
-      greeting = `नमस्ते ${cleanWorker} जी, बताइए`;
+      greeting = `नमस्ते ${cleanHelper} जी, बताइए`;
       break;
     case 'Tamil':
-      greeting = `வணக்கம் ${cleanWorker} அவர்கள், சொல்லுங்கள்`;
+      greeting = `வணக்கம் ${cleanHelper} அவர்கள், சொல்லுங்கள்`;
       break;
     case 'Kannada':
-      greeting = `ನಮಸ್ಕಾರ ${cleanWorker} ಅವರೇ, ಹೇಳಿ`;
+      greeting = `ನಮಸ್ಕಾರ ${cleanHelper} ಅವರೇ, ಹೇಳಿ`;
       break;
     case 'Malayalam':
-      greeting = `നമസ്കാരം ${cleanWorker} ചേച്ചി, പറയൂ`;
+      greeting = `നമസ്കാരം ${cleanHelper} ചേച്ചി, പറയൂ`;
       break;
     case 'Bengali':
-      greeting = `নমস্কার ${cleanWorker} দিদি, বলুন`;
+      greeting = `নমস্কার ${cleanHelper} দিদি, বলুন`;
       break;
     case 'Marathi':
-      greeting = `नमस्कार ${cleanWorker} ताई, बोला`;
+      greeting = `नमस्कार ${cleanHelper} ताई, बोला`;
       break;
     case 'English':
-      greeting = `Hello ${cleanWorker} garu, please speak`;
+      greeting = `Hello ${cleanHelper} garu, please speak`;
       break;
     default: // Telugu (default frontline health setting)
-      greeting = `నమస్కారం ${cleanWorker} గారు, చెప్పండి`;
+      greeting = `నమస్కారం ${cleanHelper} గారు, చెప్పండి`;
       break;
   }
 
@@ -282,16 +282,16 @@ export function speakFemaleMicGreeting(workerName: string, lastSpokenText: strin
  * Speaks polite female AI confirmation when navigating between screens hands-free
  */
 export function speakNavigationConfirmation({
-  workerName,
+  helperName,
   targetTab,
   spokenText,
 }: {
-  workerName: string;
+  helperName: string;
   targetTab: 'records' | 'voice';
   spokenText: string;
 }): { replyText: string; detectedLang: string } {
   const { lang, bcp47 } = detectSpokenLanguage(spokenText);
-  const cleanWorker = workerName.trim().split(/\s+/)[0] || 'Padma';
+  const cleanHelper = helperName.trim().split(/\s+/)[0] || 'Padma';
 
   let replyText = '';
 
@@ -299,57 +299,57 @@ export function speakNavigationConfirmation({
     case 'Telugu':
       replyText =
         targetTab === 'records'
-          ? `${cleanWorker} గారు, మీ రికార్డులు తెరుస్తున్నాను.`
-          : `${cleanWorker} గారు, వాయిస్ స్క్రీన్‌కి వచ్చాము.`;
+          ? `${cleanHelper} గారు, మీ రికార్డులు తెరుస్తున్నాను.`
+          : `${cleanHelper} గారు, వాయిస్ స్క్రీన్‌కి వచ్చాము.`;
       break;
 
     case 'Hindi':
       replyText =
         targetTab === 'records'
-          ? `${cleanWorker} जी, आपके रिकॉर्ड्स खोल रही हूँ।`
-          : `${cleanWorker} जी, वॉयस स्क्रीन खोल रही हूँ।`;
+          ? `${cleanHelper} जी, आपके रिकॉर्ड्स खोल रही हूँ।`
+          : `${cleanHelper} जी, वॉयस स्क्रीन खोल रही हूँ।`;
       break;
 
     case 'Tamil':
       replyText =
         targetTab === 'records'
-          ? `${cleanWorker} அவர்கள், உங்கள் பதிவுகளைத் திறக்கிறேன்.`
-          : `${cleanWorker} அவர்கள், குரல் திரையைத் திறக்கிறேன்.`;
+          ? `${cleanHelper} அவர்கள், உங்கள் பதிவுகளைத் திறக்கிறேன்.`
+          : `${cleanHelper} அவர்கள், குரல் திரையைத் திறக்கிறேன்.`;
       break;
 
     case 'Kannada':
       replyText =
         targetTab === 'records'
-          ? `${cleanWorker} ಅವರೇ, ನಿಮ್ಮ ದಾಖಲೆಗಳನ್ನು ತೆರೆಯುತ್ತಿದ್ದೇನೆ.`
-          : `${cleanWorker} ಅವರೇ, ಧ್ವನಿ ಪರದೆಯನ್ನು ತೆರೆಯುತ್ತಿದ್ದೇನೆ.`;
+          ? `${cleanHelper} ಅವರೇ, ನಿಮ್ಮ ದಾಖಲೆಗಳನ್ನು ತೆರೆಯುತ್ತಿದ್ದೇನೆ.`
+          : `${cleanHelper} ಅವರೇ, ಧ್ವನಿ ಪರದೆಯನ್ನು ತೆರೆಯುತ್ತಿದ್ದೇನೆ.`;
       break;
 
     case 'Malayalam':
       replyText =
         targetTab === 'records'
-          ? `${cleanWorker} ചേച്ചി, റെക്കോർഡുകൾ തുറക്കുന്നു.`
-          : `${cleanWorker} ചേച്ചി, വോയ്‌സ് സ്‌ക്രീൻ തുറക്കുന്നു.`;
+          ? `${cleanHelper} ചേച്ചി, റെക്കോർഡുകൾ തുറക്കുന്നു.`
+          : `${cleanHelper} ചേച്ചി, വോയ്‌സ് സ്‌ക്രീൻ തുറക്കുന്നു.`;
       break;
 
     case 'Bengali':
       replyText =
         targetTab === 'records'
-          ? `${cleanWorker} দিদি, আপনার রেকর্ড খুলছি।`
-          : `${cleanWorker} দিদি, ভয়েস স্ক্রিন খুলছি।`;
+          ? `${cleanHelper} দিদি, আপনার রেকর্ড খুলছি।`
+          : `${cleanHelper} দিদি, ভয়েস স্ক্রিন খুলছি।`;
       break;
 
     case 'Marathi':
       replyText =
         targetTab === 'records'
-          ? `${cleanWorker} ताई, तुमचे रेकॉर्ड उघडत आहे.`
-          : `${cleanWorker} ताई, व्हॉइस स्क्रीन उघडत आहे.`;
+          ? `${cleanHelper} ताई, तुमचे रेकॉर्ड उघडत आहे.`
+          : `${cleanHelper} ताई, व्हॉइस स्क्रीन उघडत आहे.`;
       break;
 
     default: // English
       replyText =
         targetTab === 'records'
-          ? `Opening your records, ${cleanWorker} garu.`
-          : `Opening voice screen, ${cleanWorker} garu.`;
+          ? `Opening your records, ${cleanHelper} garu.`
+          : `Opening voice screen, ${cleanHelper} garu.`;
       break;
   }
 
@@ -361,18 +361,18 @@ export function speakNavigationConfirmation({
  * Speaks polite female AI confirmation when querying past date records hands-free
  */
 export function speakDateQueryConfirmation({
-  workerName,
+  helperName,
   date,
   count,
   spokenText,
 }: {
-  workerName: string;
+  helperName: string;
   date: string;
   count: number;
   spokenText: string;
 }): { replyText: string; detectedLang: string } {
   const { lang, bcp47 } = detectSpokenLanguage(spokenText);
-  const cleanWorker = workerName.trim().split(/\s+/)[0] || 'Padma';
+  const cleanHelper = helperName.trim().split(/\s+/)[0] || 'Padma';
 
   let replyText = '';
 
@@ -380,57 +380,57 @@ export function speakDateQueryConfirmation({
     case 'Telugu':
       replyText =
         count > 0
-          ? `${cleanWorker} గారు, ${date} నాటికి ${count} రికార్డులు ఉన్నాయి. చూపిస్తున్నాను.`
-          : `${cleanWorker} గారు, ${date} తేదీకి ఎటువంటి రికార్డులు లేవు.`;
+          ? `${cleanHelper} గారు, ${date} నాటికి ${count} రికార్డులు ఉన్నాయి. చూపిస్తున్నాను.`
+          : `${cleanHelper} గారు, ${date} తేదీకి ఎటువంటి రికార్డులు లేవు.`;
       break;
 
     case 'Hindi':
       replyText =
         count > 0
-          ? `${cleanWorker} जी, ${date} के ${count} रिकॉर्ड मिले हैं। दिखा रही हूँ।`
-          : `${cleanWorker} जी, ${date} की तारीख में कोई रिकॉर्ड नहीं मिले।`;
+          ? `${cleanHelper} जी, ${date} के ${count} रिकॉर्ड मिले हैं। दिखा रही हूँ।`
+          : `${cleanHelper} जी, ${date} की तारीख में कोई रिकॉर्ड नहीं मिले।`;
       break;
 
     case 'Tamil':
       replyText =
         count > 0
-          ? `${cleanWorker} அவர்கள், ${date} தேதிக்கான ${count} பதிவுகள் உள்ளன.`
-          : `${cleanWorker} அவர்கள், ${date} தேதிக்கு பதிவுகள் எதுவும் இல்லை.`;
+          ? `${cleanHelper} அவர்கள், ${date} தேதிக்கான ${count} பதிவுகள் உள்ளன.`
+          : `${cleanHelper} அவர்கள், ${date} தேதிக்கு பதிவுகள் எதுவும் இல்லை.`;
       break;
 
     case 'Kannada':
       replyText =
         count > 0
-          ? `${cleanWorker} ಅವರೇ, ${date} ದಿನಾಂಕದ ${count} ದಾಖಲೆಗಳು ಇವೆ.`
-          : `${cleanWorker} ಅವರೇ, ${date} ದಿನಾಂಕದ ಯಾವುದೇ ದಾಖಲೆಗಳು ಇಲ್ಲ.`;
+          ? `${cleanHelper} ಅವರೇ, ${date} ದಿನಾಂಕದ ${count} ದಾಖಲೆಗಳು ಇವೆ.`
+          : `${cleanHelper} ಅವರೇ, ${date} ದಿನಾಂಕದ ಯಾವುದೇ ದಾಖಲೆಗಳು ಇಲ್ಲ.`;
       break;
 
     case 'Malayalam':
       replyText =
         count > 0
-          ? `${cleanWorker} ചേച്ചി, ${date} തീയതിയിലെ ${count} റെക്കോർഡുകൾ ഉണ്ട്.`
-          : `${cleanWorker} ചേച്ചി, ${date} തീയതിയിൽ റെക്കോർഡുകൾ ഇല്ല.`;
+          ? `${cleanHelper} ചേച്ചി, ${date} തീയതിയിലെ ${count} റെക്കോർഡുകൾ ഉണ്ട്.`
+          : `${cleanHelper} ചേച്ചി, ${date} തീയതിയിൽ റെക്കോർഡുകൾ ഇല്ല.`;
       break;
 
     case 'Bengali':
       replyText =
         count > 0
-          ? `${cleanWorker} দিদি, ${date} তারিখের ${count}টি রেকর্ড পাওয়া গেছে।`
-          : `${cleanWorker} দিদি, ${date} তারিখে কোনো রেকর্ড নেই।`;
+          ? `${cleanHelper} দিদি, ${date} তারিখের ${count}টি রেকর্ড পাওয়া গেছে।`
+          : `${cleanHelper} দিদি, ${date} তারিখে কোনো রেকর্ড নেই।`;
       break;
 
     case 'Marathi':
       replyText =
         count > 0
-          ? `${cleanWorker} ताई, ${date} तारखेचे ${count} रेकॉर्ड सापडले आहेत.`
-          : `${cleanWorker} ताई, ${date} तारखेचे कोणतेही रेकॉर्ड सापडले नाहीत.`;
+          ? `${cleanHelper} ताई, ${date} तारखेचे ${count} रेकॉर्ड सापडले आहेत.`
+          : `${cleanHelper} ताई, ${date} तारखेचे कोणतेही रेकॉर्ड सापडले नाहीत.`;
       break;
 
     default: // English
       replyText =
         count > 0
-          ? `Found ${count} records for ${date}, ${cleanWorker} garu. Displaying them now.`
-          : `No records found for ${date}, ${cleanWorker} garu.`;
+          ? `Found ${count} records for ${date}, ${cleanHelper} garu. Displaying them now.`
+          : `No records found for ${date}, ${cleanHelper} garu.`;
       break;
   }
 
@@ -442,50 +442,50 @@ export function speakDateQueryConfirmation({
  * Speaks polite female AI confirmation when triggering hands-free Excel export
  */
 export function speakExportConfirmation({
-  workerName,
+  helperName,
   date,
   spokenText,
 }: {
-  workerName: string;
+  helperName: string;
   date: string;
   spokenText: string;
 }): { replyText: string; detectedLang: string } {
   const { lang, bcp47 } = detectSpokenLanguage(spokenText);
-  const cleanWorker = workerName.trim().split(/\s+/)[0] || 'Padma';
+  const cleanHelper = helperName.trim().split(/\s+/)[0] || 'Padma';
 
   let replyText = '';
 
   switch (lang) {
     case 'Telugu':
-      replyText = `${cleanWorker} గారు, ${date} నాటి ఎక్సెల్ ఫైల్ డౌన్‌లోడ్ చేశాను.`;
+      replyText = `${cleanHelper} గారు, ${date} నాటి ఎక్సెల్ ఫైల్ డౌన్‌లోడ్ చేశాను.`;
       break;
 
     case 'Hindi':
-      replyText = `${cleanWorker} जी, ${date} की एक्सेल फ़ाइल डाउनलोड कर दी गई है।`;
+      replyText = `${cleanHelper} जी, ${date} की एक्सेल फ़ाइल डाउनलोड कर दी गई है।`;
       break;
 
     case 'Tamil':
-      replyText = `${cleanWorker} அவர்கள், ${date} எக்செல் கோப்பு பதிவிறக்கம் செய்யப்பட்டது.`;
+      replyText = `${cleanHelper} அவர்கள், ${date} எக்செல் கோப்பு பதிவிறக்கம் செய்யப்பட்டது.`;
       break;
 
     case 'Kannada':
-      replyText = `${cleanWorker} ಅವರೇ, ${date} ಎಕ್ಸೆಲ್ ಫೈಲ್ ಡೌನ್‌ಲೋಡ್ ಆಗಿದೆ.`;
+      replyText = `${cleanHelper} ಅವರೇ, ${date} ಎಕ್ಸೆಲ್ ಫೈಲ್ ಡೌನ್‌ಲೋಡ್ ಆಗಿದೆ.`;
       break;
 
     case 'Malayalam':
-      replyText = `${cleanWorker} ചേച്ചി, ${date} എക്സെൽ ഫയൽ ഡൗൺലോഡ് ചെയ്തു.`;
+      replyText = `${cleanHelper} ചേച്ചി, ${date} എക്സെൽ ഫയൽ ഡൗൺലോഡ് ചെയ്തു.`;
       break;
 
     case 'Bengali':
-      replyText = `${cleanWorker} দিদি, ${date} তারিখের এক্সেল ফাইল ডাউনলোড করা হয়েছে।`;
+      replyText = `${cleanHelper} দিদি, ${date} তারিখের এক্সেল ফাইল ডাউনলোড করা হয়েছে।`;
       break;
 
     case 'Marathi':
-      replyText = `${cleanWorker} ताई, ${date} ची एक्सेल फाईल डाऊनलोड केली आहे.`;
+      replyText = `${cleanHelper} ताई, ${date} ची एक्सेल फाईल डाऊनलोड केली आहे.`;
       break;
 
     default: // English
-      replyText = `Exported Excel file for ${date}, ${cleanWorker} garu.`;
+      replyText = `Exported Excel file for ${date}, ${cleanHelper} garu.`;
       break;
   }
 

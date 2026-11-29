@@ -1,1 +1,1 @@
-export { SingleWorkerAuthCard as AuthFormCard } from './SingleWorkerAuthCard';
+export { SingleHelperAuthCard as AuthFormCard } from './SingleHelperAuthCard';

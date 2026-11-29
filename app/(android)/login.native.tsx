@@ -1,11 +1,11 @@
 // Mobile Login Screen for HASHA
-// Displays SingleWorkerAuthCard centered on clean clinical canvas
+// Displays SingleHelperAuthCard centered on clean clinical canvas
 
 import React, { useEffect } from 'react';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useHashaStore } from '../../src/store/useHashaStore';
-import { SingleWorkerAuthCard } from '../../src/components/SingleWorkerAuthCard';
+import { SingleHelperAuthCard } from '../../src/components/SingleHelperAuthCard';
 
 export default function AndroidLoginScreen() {
   const router = useRouter();
@@ -23,7 +23,7 @@ export default function AndroidLoginScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <SingleWorkerAuthCard onSuccess={handleSuccess} />
+      <SingleHelperAuthCard onSuccess={handleSuccess} />
     </ScrollView>
   );
 }
