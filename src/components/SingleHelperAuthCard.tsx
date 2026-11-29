@@ -229,7 +229,7 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
                 isListeningVoice && styles.voiceOnboardingTextActive,
               ]}
             >
-              {isListeningVoice ? 'Listening... Speak Now' : '🎙️ Tap & Speak Name, Mobile & ID'}
+              {isListeningVoice ? 'Listening... Speak Now' : 'Tap & Speak Name, Mobile & ID'}
             </Text>
           </TouchableOpacity>
 
