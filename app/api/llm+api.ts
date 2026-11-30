@@ -10,12 +10,14 @@ export async function POST(request: Request) {
 
     const baseUrl = (
       process.env.FREELLM_BASE_URL ||
+      process.env.EXPO_PUBLIC_FREELLMAPI_BASE_URL ||
       process.env.VITE_FREELLM_BASE_URL ||
-      'http://127.0.0.1:31415/v1'
+      'https://api.freellmapi.co/v1'
     ).replace(/\/$/, '');
 
     const apiKey =
       process.env.FREELLM_API_KEY ||
+      process.env.EXPO_PUBLIC_FREELLMAPI_KEY ||
       process.env.VITE_FREELLM_API_KEY ||
       '';
 

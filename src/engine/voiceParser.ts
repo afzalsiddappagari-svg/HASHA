@@ -135,6 +135,13 @@ export function normalizeSpokenNumbers(text: string): string {
   // Handle "oh" when surrounded by digits (e.g. "9 oh 2" -> "9 0 2")
   s = s.replace(/(?<=\d\s*)oh(?=\s*\d)/gi, '0');
 
+  // Protect ISO dates (e.g. 2026-11-27) from digit-sequence collapsing
+  const datePlaceholders: string[] = [];
+  s = s.replace(/\b(202\d)[-/](0?[1-9]|1[0-2])[-/](0?[1-9]|[12]\d|3[01])\b/g, (match) => {
+    datePlaceholders.push(match);
+    return `__DATE_ISO_${datePlaceholders.length - 1}__`;
+  });
+
   // 4. Collapse spaces and hyphens inside digit sequences:
   // e.g. "864 354 3210" -> "8643543210", "86 43 54 32 10" -> "8643543210"
   let prev = '';
@@ -142,6 +149,11 @@ export function normalizeSpokenNumbers(text: string): string {
     prev = s;
     s = s.replace(/(\d)[\s-]+(?=\d)/g, '$1');
   }
+
+  // Restore protected ISO dates
+  datePlaceholders.forEach((dateStr, idx) => {
+    s = s.replace(`__DATE_ISO_${idx}__`, dateStr);
+  });
 
   return s.trim();
 }
@@ -376,7 +388,7 @@ export function extractMobileNumber(text: string): string {
 export function extractAge(text: string): string {
   const normalized = normalizeSpokenNumbers(text);
   const match =
-    normalized.match(/(?:age|vayasu|vayas|umar|boyosh|aayu|vayassu)\s*(?:is|to|lo|change to)?\s*(\d+)/i) ||
+    normalized.match(/(?:age|vayasu|vayas|vaya|umar|boyosh|aayu|vayassu)\s*(?:is|to|lo|change to)?\s*(\d+)/i) ||
     normalized.match(/(\d+)\s*(?:years?|yellu|saal|varsh|bochor)/i);
   return match && match[1] ? match[1] : '—';
 }
@@ -392,6 +404,7 @@ function isBlacklistedNameToken(word: string): boolean {
     'bp', 'sugar', 'edema', 'vaapu', 'jwaram', 'bukhar', 'theek', 'bagundi',
     'gave', 'referred', 'patient', 'beneficiary', 'record', 'records', 'update',
     'mobile', 'phone', 'cell', 'number', 'ph', 'nambaru', 'namber', 'age', 'years', 'yrs', 'hospital',
+    'vayasu', 'vayas', 'vayassu', 'umar', 'boyosh', 'vaya', 'aayu',
     'phc', 'tablets', 'the', 'is', 'to', 'for', 'and', 'with', 'in', 'at', 'on',
     'garu', 'ji', 'didi', 'tai', 'avargal', 'avare', 'details', 'entry', 'row',
     'checkup', 'action', 'priority', 'routine', 'high', 'critical', 'danger',
@@ -903,6 +916,12 @@ export function assessRiskPriority(text: string, symptoms: string): 'HIGH RISK' 
     lower.includes('raktham') ||
     lower.includes('khoon') ||
     lower.includes('high risk') ||
+    lower.includes('high blood pressure') ||
+    lower.includes('high bp') ||
+    lower.includes('elevated bp') ||
+    lower.includes('bp perigindi') ||
+    lower.includes('severe chills') ||
+    lower.includes('hypertension') ||
     lower.includes('preeclampsia') ||
     lower.includes('convulsions') ||
     lower.includes('fits') ||
@@ -1192,6 +1211,7 @@ export function parseKeyValueVoiceInput(transcript: string): KeyValueSegmentResu
         /\bname\s*(?:is)?\b/gi,
         /\bperu\s*(?:is)?\b/gi,
         /\bnaam\s*(?:hai)?\b/gi,
+        /\bnaav\s*(?:aahe)?\b/gi,
         /\bpeyar\b/gi,
         /\bhesaru\b/gi,
         /పేషెంట్\s*నేమ్/g,
@@ -1242,6 +1262,8 @@ export function parseKeyValueVoiceInput(transcript: string): KeyValueSegmentResu
         /\bvayasu\s*(?:is)?\b/gi,
         /\bvayassu\b/gi,
         /\bvayas\b/gi,
+        /\bvaya\b/gi,
+        /\bboyosh\b/gi,
         /\bumar\s*(?:hai)?\b/gi,
         /\baayu\b/gi,
         /ఏజ్/g,

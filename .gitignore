@@ -5,6 +5,8 @@ node_modules/
 .expo/
 dist/
 web-build/
+/android
+/ios
 
 # Junction / local symlink
 hasha-app
@@ -27,9 +29,13 @@ venv/
 hasha.db
 hasha-backend/hasha.db
 
-# Environment variables
+# Environment variables & secrets
 .env
-.env*.local
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.pem
 
 # IDE & OS
 .vscode/
