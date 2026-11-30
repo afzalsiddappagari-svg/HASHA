@@ -1,0 +1,10 @@
+node_modules
+dist
+.expo
+.git
+.video_tmp
+*.webm
+*.mp4
+.env
+.env.*
+!.env.example

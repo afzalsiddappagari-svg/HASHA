@@ -73,6 +73,7 @@ export default function WebWorkspace() {
             style={[styles.mobileNavBtn, activeTab === 'voice' && styles.mobileNavBtnActive]}
             onPress={() => setActiveTab('voice')}
             activeOpacity={0.8}
+            accessibilityLabel="Voice Tab"
           >
             <Ionicons
               name="mic"
@@ -88,6 +89,7 @@ export default function WebWorkspace() {
             style={[styles.mobileNavBtn, activeTab === 'records' && styles.mobileNavBtnActive]}
             onPress={() => setActiveTab('records')}
             activeOpacity={0.8}
+            accessibilityLabel="Records Tab"
           >
             <Ionicons
               name="document-text"

@@ -234,6 +234,17 @@ export function useVoiceEngine(options?: {
     [hardAbortRecognition, options]
   );
 
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      (window as any).__hashaProcessSpeech = async (text: string) => {
+        setLiveTranscript(text);
+        setStatusMessage('Thinking...');
+        return await processDirectSpeech(text);
+      };
+      (window as any).__hashaStore = useHashaStore;
+    }
+  }, [processDirectSpeech]);
+
   // Tap 1 (Tap to Speak -> Listening... Tap to Stop):
   // Sets manualRecordingActive = true, sets continuous & interimResults, and starts listening.
   const startListening = useCallback(() => {

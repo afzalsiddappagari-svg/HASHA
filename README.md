@@ -14,9 +14,10 @@
 
 | Evaluation Resource | Direct Link & Instructions | Target Platform |
 |:---|:---|:---|
+| 🐳 **Automated Docker Evaluation (Port 3000)** | `docker compose up --build` | Instant production container running at **`http://localhost:3000`** with zero .env keys required. |
 | 📲 **Download Standalone Android App (.apk)** | **[Download HASHA v1.0.0 (.apk)](https://github.com/afzalsiddappagari-svg/HASHA/releases/latest/download/hasha-v1.0.0.apk)** | Direct install on any Android phone (Android 8.0+) — **zero API keys, zero Expo Go, and zero configuration required**. |
 | 🎬 **End-to-End Video Walkthrough** | **[Watch Demo Video (`hasha-demo-walkthrough.webm`)](hasha-demo-walkthrough.webm)** | Complete product flow: Onboarding, Telugu & English voice entry, in-place deduplicated editing, and government .xlsx export. |
-| 💻 **Local Desktop / Web Evaluation** | `npm install && npx expo start --web` | Instant responsive preview on Desktop / Mobile Chrome at `http://localhost:8081`. |
+| 💻 **Local Development Run** | `npm install && npx expo start --web` | Instant responsive preview on Desktop / Mobile Chrome at `http://localhost:8081`. |
 
 > **Evaluator Note**: HASHA is engineered as an **offline-first, zero-key resilient mobile application**. Even if run completely disconnected without `.env` credentials, HASHA operates 100% autonomously using its built-in Indic Natural Language & Transliteration Engine with zero crashes or error popups.
 
@@ -148,7 +149,21 @@ npm run test:e2e
 
 ---
 
-## 5. How to Build the Android .apk & Run Locally
+## 5. How to Run via Docker, Build APK & Run Locally
+
+### Option 0: Instant Docker Evaluation (Port 3000 — Zero Keys Required)
+
+The repository includes a production multi-stage `Dockerfile` and `docker-compose.yml` for zero-key evaluation:
+
+```bash
+# 1. Clone repository
+git clone https://github.com/afzalsiddappagari-svg/HASHA.git
+cd HASHA
+
+# 2. Boot production container on port 3000 (No .env file required)
+docker compose up --build
+```
+Open **[http://localhost:3000](http://localhost:3000)** in any browser.
 
 ### Option A: Direct APK Build via EAS Cloud (2 Steps)
 

@@ -375,6 +375,8 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
             onPress={handleCreateAccount}
             disabled={isSubmitting}
             activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Submit Create Account"
           >
             {isSubmitting ? (
               <ActivityIndicator color="#FFFFFF" size="small" />

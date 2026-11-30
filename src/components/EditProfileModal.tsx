@@ -85,7 +85,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
               </View>
               <Text style={styles.modalTitle}>Edit Profile</Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close Profile Modal">
               <Ionicons name="close" size={20} color="#7A5C67" />
             </TouchableOpacity>
           </View>
