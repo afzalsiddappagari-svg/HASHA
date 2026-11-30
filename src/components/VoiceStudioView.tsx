@@ -70,7 +70,6 @@ export const VoiceStudioView: React.FC = () => {
         <Text style={styles.salutationText}>
           {isSpeaking ? 'AI Speaking' : isListening ? 'Listening' : 'Voice Assistant'}
         </Text>
-        <Text style={styles.helperSub}>{helperName} garu • Health Assistant</Text>
       </View>
 
       {/* Interactive Warm Rose Berry (#D84B78) Tap-to-Speak Mic Orb */}

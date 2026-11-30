@@ -33,6 +33,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const [selectedLang, setSelectedLang] = useState(
     registeredHelper?.primaryLang || registeredHelper?.preferredLang || 'te-IN'
   );
+  const [isLangDropdownOpen, setIsLangDropdownOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -120,37 +121,63 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
             />
           </View>
 
-          {/* Field 2: Preferred Language */}
+          {/* Field 2: Preferred Language Dropdown */}
           <Text style={styles.fieldLabel}>Preferred Language</Text>
-          <View style={styles.langGrid}>
-            {SUPPORTED_LANGUAGES.map((lang) => {
-              const isSelected = selectedLang === lang.code;
-              return (
-                <TouchableOpacity
-                  key={lang.code}
-                  style={[styles.langChip, isSelected && styles.langChipSelected]}
-                  onPress={() => setSelectedLang(lang.code)}
-                  activeOpacity={0.7}
-                >
-                  {isSelected && (
-                    <Ionicons
-                      name="checkmark-circle"
-                      size={13}
-                      color="#FFFFFF"
-                      style={{ marginRight: 4 }}
-                    />
-                  )}
-                  <Text
-                    style={[
-                      styles.langChipText,
-                      isSelected && styles.langChipTextSelected,
-                    ]}
-                  >
-                    {lang.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+          <View style={styles.dropdownContainer}>
+            <TouchableOpacity
+              style={[
+                styles.dropdownTrigger,
+                isLangDropdownOpen && styles.dropdownTriggerActive,
+              ]}
+              onPress={() => setIsLangDropdownOpen(!isLangDropdownOpen)}
+              activeOpacity={0.8}
+            >
+              <View style={styles.dropdownLeft}>
+                <Ionicons name="language-outline" size={18} color="#D84B78" />
+                <Text style={styles.dropdownSelectedText}>
+                  {SUPPORTED_LANGUAGES.find((l) => l.code === selectedLang)?.label || 'Telugu (తెలుగు)'}
+                </Text>
+              </View>
+              <Ionicons
+                name={isLangDropdownOpen ? 'chevron-up' : 'chevron-down'}
+                size={18}
+                color="#7A5C67"
+              />
+            </TouchableOpacity>
+
+            {isLangDropdownOpen && (
+              <View style={styles.dropdownMenu}>
+                {SUPPORTED_LANGUAGES.map((lang) => {
+                  const isSelected = selectedLang === lang.code;
+                  return (
+                    <TouchableOpacity
+                      key={lang.code}
+                      style={[
+                        styles.dropdownItem,
+                        isSelected && styles.dropdownItemSelected,
+                      ]}
+                      onPress={() => {
+                        setSelectedLang(lang.code);
+                        setIsLangDropdownOpen(false);
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <Text
+                        style={[
+                          styles.dropdownItemText,
+                          isSelected && styles.dropdownItemTextSelected,
+                        ]}
+                      >
+                        {lang.label}
+                      </Text>
+                      {isSelected && (
+                        <Ionicons name="checkmark-circle" size={16} color="#D84B78" />
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
           </View>
 
           {savedNotice && (
@@ -306,33 +333,70 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#2D1B22',
   },
-  langGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
+  dropdownContainer: {
     marginBottom: 16,
+    zIndex: 100,
+    position: 'relative',
   },
-  langChip: {
+  dropdownTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    justifyContent: 'space-between',
     backgroundColor: '#FFF8FA',
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: '#F3DCE3',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    height: 44,
   },
-  langChipSelected: {
-    backgroundColor: '#D84B78',
+  dropdownTriggerActive: {
     borderColor: '#D84B78',
+    borderWidth: 1.5,
+    backgroundColor: '#FFFFFF',
   },
-  langChipText: {
-    fontSize: 12,
+  dropdownLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  dropdownSelectedText: {
+    fontSize: 14,
     fontWeight: '600',
-    color: '#7A5C67',
+    color: '#2D1B22',
   },
-  langChipTextSelected: {
-    color: '#FFFFFF',
+  dropdownMenu: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#F3DCE3',
+    borderRadius: 10,
+    marginTop: 6,
+    overflow: 'hidden',
+    shadowColor: '#2D1B22',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  dropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#FFF0F4',
+  },
+  dropdownItemSelected: {
+    backgroundColor: '#FDECF1',
+  },
+  dropdownItemText: {
+    fontSize: 13,
+    color: '#2D1B22',
+    fontWeight: '500',
+  },
+  dropdownItemTextSelected: {
+    color: '#D84B78',
+    fontWeight: '700',
   },
   savedBanner: {
     flexDirection: 'row',

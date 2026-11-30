@@ -65,7 +65,6 @@ export default function AndroidVoiceScreen() {
         <Text style={styles.salutationText}>
           {isSpeaking ? 'AI Speaking' : 'Continuous Voice Active'}
         </Text>
-        <Text style={styles.helperSub}>{helperName} garu • Hands-Free Ready</Text>
       </View>
 
       {/* Pure Ambient Breathing Voice Aura / Orb (Untouchable) */}

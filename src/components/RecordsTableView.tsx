@@ -14,8 +14,9 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useHashaStore } from '../store/useHashaStore';
 import { exportRecordsToExcel } from '../engine/excelExporter';
-import { parseVoiceInput } from '../engine/voiceParser';
+import { runLlmVoiceAgent } from '../engine/llmVoiceAgent';
 import {
+  speakFemaleVoice,
   speakFemaleMicGreeting,
   speakNavigationConfirmation,
   speakDateQueryConfirmation,
@@ -70,54 +71,97 @@ export const RecordsTableView: React.FC = () => {
     }
   };
 
-  // Handles hands-free voice commands directly from the Records screen
+  // Handles hands-free voice commands directly from the Records screen via FreeLLMAPI
   const handleVoiceQuery = async (query: string) => {
     if (!query.trim()) return;
-    const result = parseVoiceInput(query, selectedDate);
 
-    if (result.mode === 'OPEN_VOICE') {
-      setActiveTab('voice');
-      if (Platform.OS !== 'web' && router) {
-        try {
-          router.push('/(android)/voice');
-        } catch {}
+    setVoiceNotice('Thinking...');
+
+    const freshStore = useHashaStore.getState();
+    const freshHelper = freshStore.registeredHelper;
+    const freshRecords = freshStore.records;
+    const todayDate = new Date().toISOString().split('T')[0];
+
+    // Route every single spoken transcript through runLlmVoiceAgent (FreeLLMAPI + deterministic fallback)
+    const llmRes = await runLlmVoiceAgent({
+      transcript: query,
+      registeredHelper: freshHelper,
+      records: freshRecords,
+      selectedDate,
+      todayDate,
+      activeScreen: 'records',
+    });
+
+    if (llmRes) {
+      if (llmRes.toolCall.tool === 'update_patient' && llmRes.toolCall.patient_id) {
+        // In-Place DB Mutation: UPDATE patients SET ... WHERE id = $1
+        // patients.map(p => p.id === patient_id ? { ...p, ...updates } : p)
+        // Strictly guaranteed 0 duplicates!
+        await freshStore.updateRecordById(llmRes.toolCall.patient_id, {
+          patientName: llmRes.toolCall.updates?.name,
+          mobileNumber: llmRes.toolCall.updates?.mobile,
+          age:
+            llmRes.toolCall.updates?.age !== undefined && llmRes.toolCall.updates?.age !== null
+              ? String(llmRes.toolCall.updates.age)
+              : undefined,
+          symptoms: llmRes.toolCall.updates?.symptoms,
+          action: llmRes.toolCall.updates?.action,
+          priority: llmRes.toolCall.updates?.priority,
+          date: selectedDate,
+        });
+      } else if (llmRes.toolCall.tool === 'create_patient' && llmRes.toolCall.new_patient) {
+        // New DB Insertion: INSERT INTO patients VALUES (...)
+        await freshStore.addRecord({
+          patientName: llmRes.toolCall.new_patient.name,
+          mobileNumber: llmRes.toolCall.new_patient.mobile || '—',
+          age:
+            llmRes.toolCall.new_patient.age !== undefined && llmRes.toolCall.new_patient.age !== null
+              ? String(llmRes.toolCall.new_patient.age)
+              : '—',
+          symptoms: llmRes.toolCall.new_patient.symptoms || 'Routine checkup',
+          action: llmRes.toolCall.new_patient.action || 'Provided counseling',
+          priority: llmRes.toolCall.new_patient.priority || 'ROUTINE',
+          date: selectedDate,
+        });
+      } else {
+        // Plain text response (e.g. clarification, greetings, navigation query)
+        // Zero table modification!
+        const act = llmRes.target_action;
+        const targetDate = llmRes.target_date;
+
+        if (act === 'navigate_voice') {
+          setActiveTab('voice');
+          if (Platform.OS !== 'web' && router) {
+            try {
+              router.push('/(android)/voice');
+            } catch {}
+          }
+        } else if (act === 'navigate_records') {
+          setActiveTab('records');
+          if (Platform.OS !== 'web' && router) {
+            try {
+              router.push('/(android)/register');
+            } catch {}
+          }
+        } else if (act === 'query_date' && targetDate) {
+          setSelectedDate(targetDate);
+          setActiveTab('records');
+          if (Platform.OS !== 'web' && router) {
+            try {
+              router.push('/(android)/register');
+            } catch {}
+          }
+        } else if (act === 'export_excel') {
+          await handleExport();
+        }
       }
-      const { replyText } = speakNavigationConfirmation({
-        helperName,
-        targetTab: 'voice',
-        spokenText: query,
-      });
-      setVoiceNotice(replyText);
-      setTimeout(() => setVoiceNotice(''), 4000);
-    } else if (result.mode === 'QUERY_DATE_RECORDS') {
-      const targetDate = result.targetDate || selectedDate;
-      setSelectedDate(targetDate);
-      const count = getRecordsForDate(targetDate).length;
-      const { replyText } = speakDateQueryConfirmation({
-        helperName,
-        date: targetDate,
-        count,
-        spokenText: query,
-      });
-      setVoiceNotice(replyText);
+
+      const spoken = llmRes.conversational_reply || llmRes.reply;
+      const replyLang = llmRes.reply_language_bcp47 || 'te-IN';
+
+      setVoiceNotice(spoken);
+      speakFemaleVoice(spoken, replyLang);
       setTimeout(() => setVoiceNotice(''), 4500);
-    } else if (result.mode === 'EXPORT_EXCEL') {
-      await handleExport();
-      const { replyText } = speakExportConfirmation({
-        helperName,
-        date: selectedDate,
-        spokenText: query,
-      });
-      setVoiceNotice(replyText);
-      setTimeout(() => setVoiceNotice(''), 4000);
-    } else if (result.mode === 'OPEN_RECORDS') {
-      const { replyText } = speakNavigationConfirmation({
-        helperName,
-        targetTab: 'records',
-        spokenText: query,
-      });
-      setVoiceNotice(replyText);
-      setTimeout(() => setVoiceNotice(''), 4000);
     }
   };
 
@@ -318,18 +362,18 @@ export const RecordsTableView: React.FC = () => {
                       isRecentlyUpdated && styles.tableRowFlashed,
                     ]}
                   >
-                    <Text style={[styles.td, { width: 44, color: '#7A5C67' }]}>{index + 1}</Text>
-                    <Text style={[styles.td, { width: 140, fontWeight: '700', color: '#2D1B22' }]}>
+                    <Text style={[styles.td, { width: 44, color: '#4B5563' }]}>{index + 1}</Text>
+                    <Text style={[styles.td, { width: 140, fontWeight: '700', color: '#000000' }]}>
                       {rec.patientName}
                     </Text>
-                    <Text style={[styles.td, { width: 120, color: '#2D1B22' }]}>
+                    <Text style={[styles.td, { width: 120, color: '#000000' }]}>
                       {rec.mobileNumber || '—'}
                     </Text>
-                    <Text style={[styles.td, { width: 64, color: '#2D1B22' }]}>{rec.age}</Text>
-                    <Text style={[styles.td, { width: 260, color: '#2D1B22' }]} numberOfLines={2}>
+                    <Text style={[styles.td, { width: 64, color: '#000000' }]}>{rec.age}</Text>
+                    <Text style={[styles.td, { width: 260, color: '#000000' }]} numberOfLines={2}>
                       {rec.symptoms}
                     </Text>
-                    <Text style={[styles.td, { width: 260, color: '#2D1B22' }]} numberOfLines={2}>
+                    <Text style={[styles.td, { width: 260, color: '#000000' }]} numberOfLines={2}>
                       {rec.action}
                     </Text>
                     <View style={{ width: 110, justifyContent: 'center' }}>
@@ -343,7 +387,7 @@ export const RecordsTableView: React.FC = () => {
                       style={{ width: 44, alignItems: 'center', justifyContent: 'center' }}
                       onPress={() => deleteRecord(rec.id)}
                     >
-                      <Ionicons name="trash-outline" size={16} color="#7A5C67" />
+                      <Ionicons name="trash-outline" size={16} color="#6B7280" />
                     </TouchableOpacity>
                   </View>
                 );
@@ -523,14 +567,14 @@ const styles = StyleSheet.create({
   },
   tableCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#F3DCE3',
+    borderColor: '#D1D5DB',
     overflow: 'hidden',
-    shadowColor: '#2D1B22',
-    shadowOffset: { width: 0, height: 2 },
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
-    shadowRadius: 10,
+    shadowRadius: 4,
   },
   tableWrapper: {
     minWidth: 1040,
@@ -538,62 +582,62 @@ const styles = StyleSheet.create({
   tableHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FDECF1',
+    backgroundColor: '#F3F4F6',
     borderBottomWidth: 1,
-    borderBottomColor: '#F3DCE3',
+    borderBottomColor: '#D1D5DB',
     paddingVertical: 10,
     paddingHorizontal: 12,
   },
   th: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#7A5C67',
+    color: '#000000',
     paddingHorizontal: 6,
   },
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#F3DCE3',
+    borderBottomColor: '#E5E7EB',
     paddingVertical: 10,
     paddingHorizontal: 12,
   },
   tableRowAlt: {
-    backgroundColor: '#FFF8FA',
+    backgroundColor: '#FFFFFF',
   },
   tableRowFlashed: {
-    backgroundColor: '#FDECF1',
+    backgroundColor: '#F3F4F6',
   },
   td: {
     fontSize: 13,
-    color: '#2D1B22',
+    color: '#000000',
     paddingHorizontal: 6,
   },
   badge: {
     alignSelf: 'flex-start',
-    borderRadius: 6,
+    borderRadius: 4,
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 2,
+    borderWidth: 1,
   },
   badgeRisk: {
-    backgroundColor: '#FFE4E6',
-    borderWidth: 1,
-    borderColor: '#FECDD3',
+    backgroundColor: '#000000',
+    borderColor: '#000000',
   },
   badgeRoutine: {
-    backgroundColor: '#ECFDF5',
-    borderWidth: 1,
-    borderColor: '#A7F3D0',
+    backgroundColor: '#F3F4F6',
+    borderColor: '#D1D5DB',
   },
   badgeText: {
     fontSize: 11,
     fontWeight: '700',
   },
   badgeTextRisk: {
-    color: '#BE123C',
+    color: '#FFFFFF',
   },
   badgeTextRoutine: {
-    color: '#15803D',
+    color: '#111827',
   },
   emptyState: {
     alignItems: 'center',

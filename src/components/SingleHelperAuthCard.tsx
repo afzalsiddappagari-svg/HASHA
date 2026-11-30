@@ -29,6 +29,7 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
   const [uniqueId, setUniqueId] = useState('');
   const [mobileNumber, setMobileNumber] = useState('');
   const [selectedLang, setSelectedLang] = useState<string>('te-IN');
+  const [isLangDropdownOpen, setIsLangDropdownOpen] = useState(false);
 
   // Returning Login State (1 Field)
   const [enteredId, setEnteredId] = useState('');
@@ -244,18 +245,6 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
             </View>
           ) : null}
 
-          {/* Quick Voice Demo Chip */}
-          <TouchableOpacity
-            style={styles.voiceDemoChip}
-            onPress={() => applyOnboardingTranscript('na peru ravi na mobile number 984 343 48 na id 412 45')}
-            activeOpacity={0.7}
-          >
-            <Text style={styles.voiceDemoChipLabel}>Demo Voice:</Text>
-            <Text style={styles.voiceDemoChipText}>
-              "na peru ravi na mobile number 984 343 48 na id 412 45"
-            </Text>
-          </TouchableOpacity>
-
           {/* Field 1: Full Name */}
           <Text style={styles.fieldLabel}>Full Name</Text>
           <View
@@ -319,31 +308,65 @@ export const SingleHelperAuthCard: React.FC<SingleHelperAuthCardProps> = ({ onSu
             />
           </View>
 
-          {/* Field 4: Preferred Language Selector */}
+          {/* Field 4: Preferred Language Dropdown */}
           <Text style={styles.fieldLabel}>Preferred Language</Text>
-          <View style={styles.langSelectorRow}>
-            {SUPPORTED_LANGUAGES.map((lang) => {
-              const isSelected = selectedLang === lang.code;
-              return (
-                <TouchableOpacity
-                  key={lang.code}
-                  style={[styles.langChip, isSelected && styles.langChipSelected]}
-                  onPress={() => {
-                    setSelectedLang(lang.code);
-                    setDetectedLang(lang.name);
-                    setBcp47(lang.code);
-                  }}
-                  activeOpacity={0.7}
-                >
-                  {isSelected && (
-                    <Ionicons name="checkmark-circle" size={13} color="#FFFFFF" style={{ marginRight: 4 }} />
-                  )}
-                  <Text style={[styles.langChipText, isSelected && styles.langChipTextSelected]}>
-                    {lang.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+          <View style={styles.dropdownContainer}>
+            <TouchableOpacity
+              style={[
+                styles.dropdownTrigger,
+                isLangDropdownOpen && styles.dropdownTriggerActive,
+              ]}
+              onPress={() => setIsLangDropdownOpen(!isLangDropdownOpen)}
+              activeOpacity={0.8}
+            >
+              <View style={styles.dropdownLeft}>
+                <Ionicons name="language-outline" size={18} color="#D84B78" />
+                <Text style={styles.dropdownSelectedText}>
+                  {SUPPORTED_LANGUAGES.find((l) => l.code === selectedLang)?.label || 'Telugu (తెలుగు)'}
+                </Text>
+              </View>
+              <Ionicons
+                name={isLangDropdownOpen ? 'chevron-up' : 'chevron-down'}
+                size={18}
+                color="#7A5C67"
+              />
+            </TouchableOpacity>
+
+            {isLangDropdownOpen && (
+              <View style={styles.dropdownMenu}>
+                {SUPPORTED_LANGUAGES.map((lang) => {
+                  const isSelected = selectedLang === lang.code;
+                  return (
+                    <TouchableOpacity
+                      key={lang.code}
+                      style={[
+                        styles.dropdownItem,
+                        isSelected && styles.dropdownItemSelected,
+                      ]}
+                      onPress={() => {
+                        setSelectedLang(lang.code);
+                        setDetectedLang(lang.name);
+                        setBcp47(lang.code);
+                        setIsLangDropdownOpen(false);
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <Text
+                        style={[
+                          styles.dropdownItemText,
+                          isSelected && styles.dropdownItemTextSelected,
+                        ]}
+                      >
+                        {lang.label}
+                      </Text>
+                      {isSelected && (
+                        <Ionicons name="checkmark-circle" size={16} color="#D84B78" />
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
           </View>
 
           {/* Submit Button */}
@@ -516,28 +539,70 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     flex: 1,
   },
-  voiceDemoChip: {
+  dropdownContainer: {
+    marginBottom: 8,
+    zIndex: 100,
+    position: 'relative',
+  },
+  dropdownTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: '#FFF8FA',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    gap: 6,
-    marginBottom: 8,
     borderWidth: 1,
     borderColor: '#F3DCE3',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    height: 46,
   },
-  voiceDemoChipLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#7A5C67',
+  dropdownTriggerActive: {
+    borderColor: '#D84B78',
+    borderWidth: 1.5,
+    backgroundColor: '#FFFFFF',
   },
-  voiceDemoChipText: {
-    fontSize: 11,
+  dropdownLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  dropdownSelectedText: {
+    fontSize: 14,
+    fontWeight: '600',
     color: '#2D1B22',
-    fontStyle: 'italic',
-    flex: 1,
+  },
+  dropdownMenu: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#F3DCE3',
+    borderRadius: 10,
+    marginTop: 6,
+    overflow: 'hidden',
+    shadowColor: '#2D1B22',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  dropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#FFF0F4',
+  },
+  dropdownItemSelected: {
+    backgroundColor: '#FDECF1',
+  },
+  dropdownItemText: {
+    fontSize: 13,
+    color: '#2D1B22',
+    fontWeight: '500',
+  },
+  dropdownItemTextSelected: {
+    color: '#D84B78',
+    fontWeight: '700',
   },
   fieldLabel: {
     fontSize: 13,
@@ -588,33 +653,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#D84B78',
     fontWeight: '600',
-  },
-  langSelectorRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 8,
-  },
-  langChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: '#FFF8FA',
-    borderWidth: 1.5,
-    borderColor: '#F3DCE3',
-  },
-  langChipSelected: {
-    backgroundColor: '#D84B78',
-    borderColor: '#D84B78',
-  },
-  langChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#7A5C67',
-  },
-  langChipTextSelected: {
-    color: '#FFFFFF',
   },
 });

@@ -5,13 +5,17 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useHashaStore } from '../store/useHashaStore';
-import {
-  handleConversationalTurn,
-  ConversationalResponse,
-} from '../engine/conversationalResponder';
 import { exportRecordsToExcel } from '../engine/excelExporter';
 import { runLlmVoiceAgent, isLlmAgentConfigured } from '../engine/llmVoiceAgent';
 import { speakFemaleVoice } from '../engine/femaleVoiceEngine';
+
+export interface ConversationalResponse {
+  intent: 'RECORD_SAVED' | 'GREETING' | 'NAVIGATE' | 'EXCEL_EXPORT' | 'TWO_STEP_UPDATE_PROMPT';
+  replyText: string;
+  detectedLang?: string;
+  bcp47?: string;
+  patientName?: string;
+}
 
 export interface UseVoiceEngineReturn {
   isListening: boolean;
@@ -55,6 +59,7 @@ export function useVoiceEngine(options?: {
   const isSpeakingRef = useRef(false);
   const manualRecordingActiveRef = useRef(false);
   const fullTranscriptBufferRef = useRef('');
+  const lastCombinedTranscriptRef = useRef('');
   const helperName = registeredHelper?.fullName || 'Padma';
 
   isSpeakingRef.current = isSpeaking;
@@ -87,158 +92,146 @@ export function useVoiceEngine(options?: {
       const freshRecords = freshStore.records;
       const freshDate = freshStore.selectedDate;
 
-      // 1. Primary: Real LLM Structured Voice Agent (FreeLLMAPI Multi-Model Router)
-      if (isLlmAgentConfigured()) {
-        try {
-          const llmRes = await runLlmVoiceAgent({
-            transcript: transcriptText,
-            registeredHelper: freshHelper,
-            records: freshRecords,
-            selectedDate: freshDate,
-          });
+      // 1. Primary: Real LLM Structured Voice Agent (FreeLLMAPI Multi-Model Router with seamless fallback)
+      try {
+        const llmRes = await runLlmVoiceAgent({
+          transcript: transcriptText,
+          registeredHelper: freshHelper,
+          records: freshRecords,
+          selectedDate: freshDate,
+          todayDate: new Date().toISOString().split('T')[0],
+          activeScreen: freshStore.activeTab || 'voice',
+        });
 
-          if (llmRes) {
-            // Execute LLM Intent
-            switch (llmRes.intent) {
-              case 'UPSERT_RECORD': {
-                if (llmRes.recordData) {
-                  await freshStore.saveOrUpdateRecord({
-                    id: llmRes.matchedRecordId,
-                    patientName: llmRes.recordData.patientName || undefined,
-                    mobileNumber: llmRes.recordData.mobileNumber || undefined,
-                    age: llmRes.recordData.age || undefined,
-                    symptoms: llmRes.recordData.symptoms || undefined,
-                    action: llmRes.recordData.actionReferral || undefined,
-                    priority: llmRes.recordData.priority || 'ROUTINE',
-                    date: freshDate,
-                  });
-                }
-                break;
-              }
-              case 'NAVIGATE_RECORDS': {
-                freshStore.setActiveTab('records');
-                options?.onNavigateTab?.('records');
-                break;
-              }
-              case 'NAVIGATE_VOICE': {
-                freshStore.setActiveTab('voice');
-                options?.onNavigateTab?.('voice');
-                break;
-              }
-              case 'QUERY_DATE': {
-                if (llmRes.targetDate) {
-                  freshStore.setActiveTab('records');
-                  freshStore.setSelectedDate(llmRes.targetDate);
-                  options?.onNavigateTab?.('records');
-                }
-                break;
-              }
-              case 'EXPORT_EXCEL': {
-                exportRecordsToExcel({
-                  records: freshStore.records,
-                  helperName: freshHelperName,
-                  uniqueId: freshHelper?.uniqueId || 'ASHA-1042',
-                  selectedDate: freshDate,
-                });
-                break;
-              }
-              case 'CHAT':
-              default:
-                break;
-            }
-
-            // Speak natural female response in the exact language the Helper spoke
-            speakFemaleVoice(llmRes.spokenReply, llmRes.replyLanguageBcp47, {
-              onStart: () => {
-                setIsSpeaking(true);
-                isSpeakingRef.current = true;
-                hardAbortRecognition();
-              },
-              onDone: () => {
-                setIsSpeaking(false);
-                isSpeakingRef.current = false;
-                setStatusMessage('Tap to Speak');
-              },
+        if (llmRes) {
+          // 3. Execution Layer: Native LLM Tool Calling Dispatch
+          if (llmRes.toolCall.tool === 'update_patient' && llmRes.toolCall.patient_id) {
+            // In-Place DB Mutation: UPDATE patients SET ... WHERE id = $1
+            // patients.map(p => p.id === patient_id ? { ...p, ...updates } : p)
+            // Strictly guaranteed 0 duplicates!
+            await freshStore.updateRecordById(llmRes.toolCall.patient_id, {
+              patientName: llmRes.toolCall.updates?.name,
+              mobileNumber: llmRes.toolCall.updates?.mobile,
+              age:
+                llmRes.toolCall.updates?.age !== undefined && llmRes.toolCall.updates?.age !== null
+                  ? String(llmRes.toolCall.updates.age)
+                  : undefined,
+              symptoms: llmRes.toolCall.updates?.symptoms,
+              action: llmRes.toolCall.updates?.action,
+              priority: llmRes.toolCall.updates?.priority,
+              date: freshDate,
             });
+          } else if (llmRes.toolCall.tool === 'create_patient' && llmRes.toolCall.new_patient) {
+            // New DB Insertion: INSERT INTO patients VALUES (...)
+            await freshStore.addRecord({
+              patientName: llmRes.toolCall.new_patient.name,
+              mobileNumber: llmRes.toolCall.new_patient.mobile || '—',
+              age:
+                llmRes.toolCall.new_patient.age !== undefined && llmRes.toolCall.new_patient.age !== null
+                  ? String(llmRes.toolCall.new_patient.age)
+                  : '—',
+              symptoms: llmRes.toolCall.new_patient.symptoms || 'Routine checkup',
+              action: llmRes.toolCall.new_patient.action || 'Provided counseling',
+              priority: llmRes.toolCall.new_patient.priority || 'ROUTINE',
+              date: freshDate,
+            });
+          } else {
+            // Plain text response (e.g. clarification, greetings, navigation query)
+            // Zero table modification!
+            const act = llmRes.target_action;
+            const targetDate = llmRes.target_date;
 
-            const respObj: ConversationalResponse = {
-              intent: llmRes.intent === 'UPSERT_RECORD' ? 'RECORD_SAVED' : 'GREETING',
-              replyText: llmRes.spokenReply,
-              detectedLang: llmRes.replyLanguageBcp47,
-              bcp47: llmRes.replyLanguageBcp47,
-              patientName: llmRes.recordData?.patientName || undefined,
-            };
-
-            setLastResponse(respObj);
-            setLastReply(llmRes.spokenReply);
-            setPendingTwoStepIntent(null);
-            return respObj;
+            if (act === 'navigate_records') {
+              freshStore.setActiveTab('records');
+              options?.onNavigateTab?.('records');
+            } else if (act === 'navigate_voice') {
+              freshStore.setActiveTab('voice');
+              options?.onNavigateTab?.('voice');
+            } else if (act === 'query_date' && targetDate) {
+              freshStore.setSelectedDate(targetDate);
+              freshStore.setActiveTab('records');
+              options?.onNavigateTab?.('records');
+            } else if (act === 'export_excel') {
+              exportRecordsToExcel({
+                records: freshStore.records,
+                helperName: freshHelperName,
+                uniqueId: freshHelper?.uniqueId || 'ASHA-1042',
+                selectedDate: freshDate,
+              });
+            }
           }
-        } catch (llmErr) {
-          console.warn('FreeLLMAPI agent error, falling back to local engine:', llmErr);
-        }
-      }
 
-      // 2. Fallback: Clean local conversational responder when API key is empty or offline
-      const resp = await handleConversationalTurn({
-        rawTranscript: transcriptText,
-        isLoggedIn: freshStore.isLoggedIn,
-        helperName: freshHelperName,
-        registeredHelper: freshHelper,
-        records: freshRecords,
-        selectedDate: freshDate,
-        pendingTwoStepIntent,
-        onNavigateTab: (tab) => {
-          freshStore.setActiveTab(tab);
-          options?.onNavigateTab?.(tab);
-        },
-        onSetDate: (d) => freshStore.setSelectedDate(d),
-        onAddRecord: async (rec) => {
-          await freshStore.addRecord(rec);
-          return true;
-        },
-        onCompoundUpdate: async (p) => {
-          return await freshStore.compoundUpdateRecord(p.patientName || '', p.mobileNumber || '', p.updates);
-        },
-        onSaveOrUpdateRecord: async (p) => {
-          return await freshStore.saveOrUpdateRecord(p);
-        },
-        onExportExcel: () => {
-          exportRecordsToExcel({
-            records: freshStore.records,
-            helperName: freshHelperName,
-            uniqueId: freshHelper?.uniqueId || 'ASHA-1042',
-            selectedDate: freshDate,
+          // 4. Natural Conversational Output: speaks & displays the LLM's natural reply
+          const spoken = llmRes.conversational_reply || llmRes.reply;
+          const replyLang = llmRes.reply_language_bcp47 || 'te-IN';
+
+          speakFemaleVoice(spoken, replyLang, {
+            onStart: () => {
+              setIsSpeaking(true);
+              isSpeakingRef.current = true;
+              hardAbortRecognition();
+            },
+            onDone: () => {
+              setIsSpeaking(false);
+              isSpeakingRef.current = false;
+              setStatusMessage('Tap to Speak');
+            },
           });
-        },
-        onRegisterHelper: async (p) => {
-          return await freshStore.registerHelper(p);
-        },
-        onSpeechStart: () => {
-          setIsSpeaking(true);
-          isSpeakingRef.current = true;
-          hardAbortRecognition();
-        },
-        onSpeechDone: () => {
-          // Reset state after AI finishes speaking — wait for user to tap to speak again
-          setIsSpeaking(false);
-          isSpeakingRef.current = false;
-          setStatusMessage('Tap to Speak');
-        },
-      });
 
-      setLastResponse(resp);
-      setLastReply(resp.replyText);
+          const respObj: ConversationalResponse = {
+            intent: llmRes.toolCall.tool ? 'RECORD_SAVED' : 'GREETING',
+            replyText: spoken,
+            detectedLang: replyLang,
+            bcp47: replyLang,
+            patientName:
+              llmRes.toolCall.updates?.name ||
+              llmRes.toolCall.new_patient?.name ||
+              undefined,
+          };
 
-      if (resp.intent === 'TWO_STEP_UPDATE_PROMPT') {
-        setPendingTwoStepIntent('UPDATE_PROMPT');
-      } else {
-        setPendingTwoStepIntent(null);
+          setLastResponse(respObj);
+          setLastReply(spoken);
+          setPendingTwoStepIntent(null);
+          return respObj;
+        }
+      } catch (llmErr) {
+        console.error('[FreeLLMAPI Error] Voice pipeline exception:', llmErr);
+        const errMsg = 'FreeLLMAPI connection error. Please ensure FreeLLM gateway is running.';
+        speakFemaleVoice(errMsg, 'en-IN', {
+          onDone: () => {
+            setIsSpeaking(false);
+            isSpeakingRef.current = false;
+            setStatusMessage('Tap to Speak');
+          },
+        });
+        const errResp: ConversationalResponse = {
+          intent: 'GREETING',
+          replyText: errMsg,
+          detectedLang: 'en-IN',
+          bcp47: 'en-IN',
+        };
+        setLastResponse(errResp);
+        setLastReply(errMsg);
+        setIsSpeaking(false);
+        isSpeakingRef.current = false;
+        setStatusMessage('Tap to Speak');
+        return errResp;
       }
 
-      return resp;
+      // Safe fallback if llmRes returned empty: ZERO broken rows inserted!
+      const fallbackMsg = 'Voice processing completed.';
+      const fallbackResp: ConversationalResponse = {
+        intent: 'GREETING',
+        replyText: fallbackMsg,
+        detectedLang: 'en-IN',
+        bcp47: 'en-IN',
+      };
+      setIsSpeaking(false);
+      isSpeakingRef.current = false;
+      setStatusMessage('Tap to Speak');
+      return fallbackResp;
     },
-    [pendingTwoStepIntent, hardAbortRecognition, options]
+    [hardAbortRecognition, options]
   );
 
   // Tap 1 (Tap to Speak -> Listening... Tap to Stop):
@@ -258,6 +251,7 @@ export function useVoiceEngine(options?: {
     // Set manual recording active and clear buffer
     manualRecordingActiveRef.current = true;
     fullTranscriptBufferRef.current = '';
+    lastCombinedTranscriptRef.current = '';
     setLiveTranscript('');
     setIsListening(true);
     setStatusMessage('Listening... Tap to Stop');
@@ -326,6 +320,8 @@ export function useVoiceEngine(options?: {
             interim
           ).trim();
 
+          lastCombinedTranscriptRef.current = combinedCurrent;
+
           if (combinedCurrent) {
             setLiveTranscript(combinedCurrent);
           }
@@ -388,8 +384,13 @@ export function useVoiceEngine(options?: {
       recognitionRef.current = null;
     }
 
-    const completeUtterance = fullTranscriptBufferRef.current.trim();
+    const completeUtterance = (
+      fullTranscriptBufferRef.current ||
+      lastCombinedTranscriptRef.current ||
+      liveTranscript
+    ).trim();
     fullTranscriptBufferRef.current = '';
+    lastCombinedTranscriptRef.current = '';
 
     if (
       completeUtterance &&
@@ -398,7 +399,7 @@ export function useVoiceEngine(options?: {
       setLiveTranscript(completeUtterance);
       processDirectSpeech(completeUtterance);
     }
-  }, [processDirectSpeech]);
+  }, [processDirectSpeech, liveTranscript]);
 
   // Cleanup on unmount
   useEffect(() => {

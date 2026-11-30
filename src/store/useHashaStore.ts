@@ -698,6 +698,82 @@ const compoundUpdateRecord = async (
 };
 
 /**
+ * Strict in-place record update by matched ID.
+ * Replaces the existing record in-place via globalRecords.map(...) preserving all untouched columns.
+ * NEVER creates or appends duplicate rows.
+ */
+const updateRecordById = async (
+  id: string,
+  updates: Partial<PatientRecord>
+): Promise<PatientRecord | null> => {
+  const matchIdx = globalRecords.findIndex((r) => r.id === id);
+  if (matchIdx === -1) {
+    return null;
+  }
+
+  const existing = globalRecords[matchIdx];
+
+  const updated: PatientRecord = {
+    ...existing,
+    patientName:
+      updates.patientName && updates.patientName.trim() && updates.patientName.toLowerCase() !== 'beneficiary'
+        ? updates.patientName.trim()
+        : existing.patientName,
+    mobileNumber:
+      updates.mobileNumber && updates.mobileNumber !== '—' && updates.mobileNumber.trim()
+        ? updates.mobileNumber.trim()
+        : existing.mobileNumber,
+    age:
+      updates.age !== undefined && updates.age !== null && String(updates.age).trim() !== '' && String(updates.age) !== '—'
+        ? String(updates.age).trim()
+        : existing.age,
+    symptoms:
+      updates.symptoms && updates.symptoms.trim()
+        ? updates.symptoms.trim()
+        : existing.symptoms,
+    action:
+      updates.action && updates.action.trim()
+        ? updates.action.trim()
+        : existing.action,
+    priority: updates.priority || existing.priority,
+    date: updates.date || existing.date,
+    updatedAt: Date.now(),
+  };
+
+  // Strict in-place replacement: map-and-replace by ID
+  globalRecords = globalRecords.map((r) => (r.id === id ? updated : r));
+  globalLastUpdatedId = id;
+
+  if (globalRegisteredHelper) {
+    await storage.setItem(
+      STORAGE_KEYS.recordsKey(globalRegisteredHelper.uniqueId),
+      JSON.stringify(globalRecords)
+    );
+  }
+
+  notify();
+
+  // Highlight flash in UI for 3.5 seconds
+  setTimeout(() => {
+    if (globalLastUpdatedId === id) {
+      globalLastUpdatedId = null;
+      notify();
+    }
+  }, 3500);
+
+  // Background sync to backend if online
+  try {
+    fetch(`http://127.0.0.1:8000/api/patients/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updated),
+    }).catch(() => {});
+  } catch {}
+
+  return updated;
+};
+
+/**
  * Deletes a patient record
  */
 const deleteRecord = async (id: string) => {
@@ -750,6 +826,10 @@ export interface HashaStoreState {
   saveOrUpdateRecord: (
     params: SaveOrUpdateRecordParams
   ) => Promise<{ actionType: 'updated' | 'created'; record: PatientRecord }>;
+  updateRecordById: (
+    id: string,
+    updates: Partial<PatientRecord>
+  ) => Promise<PatientRecord | null>;
   deleteRecord: (id: string) => Promise<void>;
 }
 
@@ -792,5 +872,6 @@ useHashaStore.getState = (): HashaStoreState => ({
   addRecord,
   compoundUpdateRecord,
   saveOrUpdateRecord,
+  updateRecordById,
   deleteRecord,
 });

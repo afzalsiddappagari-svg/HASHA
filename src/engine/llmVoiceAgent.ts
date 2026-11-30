@@ -1,15 +1,48 @@
-// LLM Voice Intelligence Engine for HASHA
-// Uses FreeLLMAPI (multi-model router with automatic failover across Groq, Gemini, Mistral, Qwen, DeepSeek, Llama, etc.)
-// Standard OpenAI-compatible /v1/chat/completions endpoint • 100% structured JSON output
-// Graceful fallback to local key-value parser when API key is empty, gateway is offline, or rate limited
+// Clean Tool-Calling Architecture (Zero Hardcoded Rules)
+// Same-Origin Server-Side Proxy Route (/api/llm) • Zero CORS Issues
+// Native LLM Function Calling (OpenAI / Gemini / FreeLLMAPI compatible)
+// Stateful Context: Live Patient Database + Raw Voice Transcript
+// Bound Tools: update_patient & create_patient • In-place updates with zero duplicates
 
 import { PatientRecord, AshaHelper } from '../store/useHashaStore';
 
-const BASE_URL = (
-  process.env.EXPO_PUBLIC_FREELLMAPI_BASE_URL || 'http://localhost:3001/v1'
-).replace(/\/$/, '');
-const API_KEY = process.env.EXPO_PUBLIC_FREELLMAPI_KEY || '';
-const MODEL = process.env.EXPO_PUBLIC_FREELLMAPI_MODEL || 'auto';
+// Same-origin server proxy endpoint (works on both localhost and Vercel with zero CORS)
+const API_ENDPOINT = '/api/llm';
+
+export interface PatientUpdateFields {
+  name?: string;
+  mobile?: string;
+  age?: number | string;
+  symptoms?: string;
+  action?: string;
+  priority?: 'HIGH RISK' | 'ROUTINE';
+}
+
+export interface PatientCreateFields {
+  name: string;
+  mobile?: string;
+  age?: number | string;
+  symptoms?: string;
+  action?: string;
+  priority?: 'HIGH RISK' | 'ROUTINE';
+}
+
+export interface ToolCallExecution {
+  tool: 'update_patient' | 'create_patient' | null;
+  patient_id?: string | null;
+  updates?: PatientUpdateFields | null;
+  new_patient?: PatientCreateFields | null;
+  conversational_reply: string;
+}
+
+export interface CleanedPatientData {
+  patient_name?: string | null;
+  mobile_number?: string | null;
+  age?: string | number | null;
+  symptoms?: string | null;
+  action?: string | null;
+  priority?: 'HIGH RISK' | 'ROUTINE';
+}
 
 export interface LlmRecordData {
   patientName: string | null;
@@ -21,13 +54,37 @@ export interface LlmRecordData {
 }
 
 export interface LlmVoiceAgentResponse {
+  // Clean Tool-Calling Output
+  toolCall: ToolCallExecution;
+  conversational_reply: string;
+  isError?: boolean;
+
+  // Unified State & UI Fields
   intent:
+    | 'create'
+    | 'update'
+    | 'delete'
+    | 'query'
     | 'UPSERT_RECORD'
     | 'NAVIGATE_RECORDS'
     | 'NAVIGATE_VOICE'
     | 'QUERY_DATE'
     | 'EXPORT_EXCEL'
     | 'CHAT';
+  matched_patient_id: string | null;
+  cleaned_data: CleanedPatientData | null;
+  target_date: string | null;
+  target_action:
+    | 'navigate_records'
+    | 'navigate_voice'
+    | 'query_date'
+    | 'export_excel'
+    | 'chat'
+    | null;
+  reply: string;
+  reply_language_bcp47: string;
+
+  // Backward-compatible Aliases
   matchedRecordId: string | null;
   recordData: LlmRecordData | null;
   targetDate: string | null;
@@ -35,28 +92,143 @@ export interface LlmVoiceAgentResponse {
   spokenReply: string;
 }
 
-/**
- * Checks if the FreeLLMAPI key is configured
- */
-export function isLlmAgentConfigured(): boolean {
-  return Boolean(
-    API_KEY &&
-    API_KEY.trim().length > 0 &&
-    API_KEY !== 'your_freellmapi_key_here'
-  );
+export interface RunLlmVoiceAgentParams {
+  transcript: string;
+  registeredHelper: AshaHelper | null;
+  records: PatientRecord[];
+  selectedDate: string;
+  todayDate?: string;
+  activeScreen?: 'voice' | 'records';
 }
 
 /**
- * Helper to strip accidental markdown fences (```json ... ```) or non-JSON wrapper text
+ * Native OpenAI-compatible tool definitions bound to FreeLLMAPI router
+ */
+export const PATIENT_MANAGEMENT_TOOLS = [
+  {
+    type: 'function' as const,
+    function: {
+      name: 'update_patient',
+      description:
+        'Update one or more fields of an existing patient record in the table. Use this whenever the user wants to edit, modify, correct, or add missing details to a person who already exists in the current patient list—even if speech-to-text spelled their name slightly differently or added surrounding words.',
+      parameters: {
+        type: 'object',
+        properties: {
+          patient_id: {
+            type: 'string',
+            description:
+              'The exact id of the matching patient from the live patients list (e.g. REC-101).',
+          },
+          updates: {
+            type: 'object',
+            description:
+              'Only the fields the user wants to change (name, mobile, age, symptoms, action, priority). Omit any field the user did not ask to change so existing data is preserved.',
+            properties: {
+              name: {
+                type: 'string',
+                description:
+                  'Clean English Title-Case proper name (transliterated if spoken in Telugu/Hindi, e.g. "హరి" -> "Hari").',
+              },
+              mobile: {
+                type: 'string',
+                description: 'Updated 10-digit mobile number (digits only)',
+              },
+              age: {
+                type: 'number',
+                description: 'Updated patient age',
+              },
+              symptoms: {
+                type: 'string',
+                description:
+                  'Clean clinical English summary of symptoms or health condition',
+              },
+              action: {
+                type: 'string',
+                description:
+                  'Clean clinical English primary-health action or referral',
+              },
+              priority: {
+                type: 'string',
+                enum: ['HIGH RISK', 'ROUTINE'],
+                description: 'Clinical priority level',
+              },
+            },
+          },
+          conversational_reply: {
+            type: 'string',
+            description:
+              'A natural, warm, human-like response in the exact same language/dialect the user spoke (Telugu, Tenglish, or English), clearly stating what was updated.',
+          },
+        },
+        required: ['patient_id', 'updates', 'conversational_reply'],
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'create_patient',
+      description:
+        'Add a brand-new patient row ONLY when the person does not exist anywhere in the current patient list.',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: {
+            type: 'string',
+            description:
+              'Clean English Title-Case proper name of the patient only (transliterated cleanly into English, e.g. "హరి" -> "Hari", excluding grammatical particles or speech-to-text artifacts).',
+          },
+          mobile: {
+            type: 'string',
+            description: '10-digit mobile number if spoken',
+          },
+          age: {
+            type: 'number',
+            description: 'Patient age number if spoken',
+          },
+          symptoms: {
+            type: 'string',
+            description:
+              'Clean clinical English translation/summary of symptoms',
+          },
+          action: {
+            type: 'string',
+            description:
+              'Clean clinical English primary-health action or referral',
+          },
+          priority: {
+            type: 'string',
+            enum: ['HIGH RISK', 'ROUTINE'],
+            description: 'HIGH RISK if danger signs present, else ROUTINE',
+          },
+          conversational_reply: {
+            type: 'string',
+            description:
+              'A natural, human-like confirmation in the user\'s spoken language (Telugu, Tenglish, or English).',
+          },
+        },
+        required: ['name', 'conversational_reply'],
+      },
+    },
+  },
+];
+
+/**
+ * Checks if the LLM API configuration is active
+ */
+export function isLlmAgentConfigured(): boolean {
+  return true;
+}
+
+/**
+ * Helper to safely extract JSON from string if wrapped in markdown fences
  */
 function cleanAndParseJson(raw: string): any {
   if (!raw) return null;
   let cleaned = raw.trim();
-  // Strip markdown code fences if a routed model wraps its JSON
   if (cleaned.startsWith('```')) {
     cleaned = cleaned.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
   }
-  // Isolate outermost JSON braces if wrapper text is present
   const firstBrace = cleaned.indexOf('{');
   const lastBrace = cleaned.lastIndexOf('}');
   if (firstBrace !== -1 && lastBrace !== -1 && lastBrace >= firstBrace) {
@@ -66,19 +238,135 @@ function cleanAndParseJson(raw: string): any {
 }
 
 /**
- * Runs the OpenAI-compatible FreeLLMAPI Voice Intelligence Agent
+ * Detects if plain text expresses screen navigation, date query, or excel export
  */
-export async function runLlmVoiceAgent(params: {
-  transcript: string;
-  registeredHelper: AshaHelper | null;
-  records: PatientRecord[];
-  selectedDate: string;
-}): Promise<LlmVoiceAgentResponse | null> {
-  if (!isLlmAgentConfigured()) {
-    return null;
+function detectNavigationQuery(text: string, todayDate: string): {
+  target_action: LlmVoiceAgentResponse['target_action'];
+  target_date: string | null;
+} {
+  const lower = text.toLowerCase();
+  if (
+    lower.includes('records') ||
+    lower.includes('register') ||
+    lower.includes('table') ||
+    lower.includes('chupinchu') ||
+    lower.includes('dikhao')
+  ) {
+    if (lower.includes('yesterday') || lower.includes('ninna') || lower.includes('kal')) {
+      const d = new Date(todayDate);
+      d.setDate(d.getDate() - 1);
+      return { target_action: 'query_date', target_date: d.toISOString().split('T')[0] };
+    }
+    const dateMatch = lower.match(/(\d{4}-\d{2}-\d{2})/);
+    if (dateMatch) {
+      return { target_action: 'query_date', target_date: dateMatch[1] };
+    }
+    return { target_action: 'navigate_records', target_date: null };
+  }
+  if (
+    lower.includes('voice') ||
+    lower.includes('mike') ||
+    lower.includes('studio') ||
+    lower.includes('home')
+  ) {
+    return { target_action: 'navigate_voice', target_date: null };
+  }
+  if (lower.includes('excel') || lower.includes('export') || lower.includes('download')) {
+    return { target_action: 'export_excel', target_date: null };
+  }
+  return { target_action: null, target_date: null };
+}
+
+/**
+ * Assembles unified LlmVoiceAgentResponse from ToolCallExecution
+ */
+function assembleResponse(
+  execution: ToolCallExecution,
+  helperBcp47: string,
+  todayDate: string,
+  transcript: string,
+  isError: boolean = false
+): LlmVoiceAgentResponse {
+  const { tool, patient_id, updates, new_patient, conversational_reply } = execution;
+  const nav = detectNavigationQuery(transcript, todayDate);
+
+  let intent: LlmVoiceAgentResponse['intent'] = 'query';
+  let cleanedData: CleanedPatientData | null = null;
+  let legacyRecordData: LlmRecordData | null = null;
+
+  if (tool === 'update_patient') {
+    intent = 'update';
+    cleanedData = {
+      patient_name: updates?.name || null,
+      mobile_number: updates?.mobile || null,
+      age: updates?.age !== undefined && updates?.age !== null ? String(updates.age) : null,
+      symptoms: updates?.symptoms || null,
+      action: updates?.action || null,
+      priority: updates?.priority || 'ROUTINE',
+    };
+    legacyRecordData = {
+      patientName: cleanedData.patient_name || 'Patient',
+      mobileNumber: cleanedData.mobile_number || null,
+      age: cleanedData.age ? String(cleanedData.age) : null,
+      symptoms: cleanedData.symptoms || null,
+      actionReferral: cleanedData.action || null,
+      priority: cleanedData.priority || 'ROUTINE',
+    };
+  } else if (tool === 'create_patient') {
+    intent = 'create';
+    cleanedData = {
+      patient_name: new_patient?.name || 'Beneficiary',
+      mobile_number: new_patient?.mobile || null,
+      age: new_patient?.age !== undefined && new_patient?.age !== null ? String(new_patient.age) : null,
+      symptoms: new_patient?.symptoms || null,
+      action: new_patient?.action || null,
+      priority: new_patient?.priority || 'ROUTINE',
+    };
+    legacyRecordData = {
+      patientName: cleanedData.patient_name || 'Beneficiary',
+      mobileNumber: cleanedData.mobile_number || null,
+      age: cleanedData.age ? String(cleanedData.age) : null,
+      symptoms: cleanedData.symptoms || null,
+      actionReferral: cleanedData.action || null,
+      priority: cleanedData.priority || 'ROUTINE',
+    };
+  } else {
+    intent = 'query';
   }
 
-  const { transcript, registeredHelper, records, selectedDate } = params;
+  return {
+    toolCall: execution,
+    conversational_reply,
+    isError,
+    intent,
+    matched_patient_id: patient_id || null,
+    cleaned_data: cleanedData,
+    target_date: nav.target_date,
+    target_action: nav.target_action,
+    reply: conversational_reply,
+    reply_language_bcp47: helperBcp47 || 'te-IN',
+
+    // Aliases
+    matchedRecordId: patient_id || null,
+    recordData: legacyRecordData,
+    targetDate: nav.target_date,
+    replyLanguageBcp47: helperBcp47 || 'te-IN',
+    spokenReply: conversational_reply,
+  };
+}
+
+/**
+ * Runs the Clean Native Tool-Calling Voice Intelligence Agent
+ * Connected to FreeLLMAPI gateway: POST ${BASE_URL}/chat/completions
+ * Triggered strictly ONCE when user stops the microphone.
+ *
+ * ZERO Broken Fallback Parsing: If the API call fails, logs exact HTTP error
+ * and returns error message without inserting broken/dummy rows.
+ */
+export async function runLlmVoiceAgent(
+  params: RunLlmVoiceAgentParams
+): Promise<LlmVoiceAgentResponse | null> {
+  const { transcript, registeredHelper, records } = params;
   if (!transcript || !transcript.trim()) {
     return null;
   }
@@ -86,131 +374,207 @@ export async function runLlmVoiceAgent(params: {
   const helperName = (registeredHelper?.fullName || 'Padma').trim();
   const helperLang = registeredHelper?.preferredLang || 'Telugu';
   const helperBcp47 = registeredHelper?.primaryLang || 'te-IN';
+  const todayDate = params.todayDate || new Date().toISOString().split('T')[0];
 
-  // Compact representation of existing records for active date to minimize token usage
-  const relevantRecords = records
-    .filter((r) => !r.date || r.date === selectedDate)
-    .slice(0, 20)
-    .map((r) => ({
-      id: r.id,
-      patientName: r.patientName,
-      mobileNumber: r.mobileNumber,
-      age: r.age,
-      symptoms: r.symptoms,
-      action: r.action,
-      priority: r.priority,
-    }));
+  // Pass live patients array with id, name, mobile, age, symptoms, action, priority
+  const livePatients = records.map((r) => ({
+    id: r.id,
+    name: r.patientName,
+    mobile: r.mobileNumber,
+    age: r.age,
+    symptoms: r.symptoms,
+    action: r.action,
+    priority: r.priority,
+  }));
 
-  const systemPrompt = `You are HASHA, an empathetic, highly intelligent AI voice assistant for Indian ASHA (Accredited Social Health Activist) healthcare helpers in rural and semi-urban primary healthcare centres.
-The helper's name is ${helperName}. Her preferred language is ${helperLang} (${helperBcp47}).
-Active register date is: ${selectedDate}.
+  const systemPrompt = `You are an intelligent, natural-speaking medical records assistant for Indian ASHA healthcare helpers. You understand English, Telugu, and mixed Tenglish effortlessly.
+You are given the live database of current patients and a raw voice transcript.
 
-CRITICAL UNDERSTANDING FOR INDIAN SPEECH RECOGNITION:
-The speech recognizer may be listening in an Indian language (like Telugu, Hindi, Tamil, Kannada, Bengali, Marathi, or English), so English words spoken by the helper are often transcribed phonetically into Indian scripts or regional words:
-- "name" -> "నేమ్", "నేం", "పేరు", "peru", "naam", "नेम", "नाम", "peyar", "hesaru"
-- "age" -> "ఏజ్", "ఏజీ", "ఎజ్", "వయసు", "umar", "एज", "उम्र", "vayasu"
-- "mobile" / "number" -> "మొబైల్", "నెంబర్", "నంబర్", "ఫోన్", "mobile", "phone", "number", "मोबाइल", "नंबर"
-- "symptoms" -> "సింప్టమ్స్", "లక్షణాలు", "సమస్య", "लक्षण"
-Understand these naturally and flexibly in ANY spoken order, mixed languages, or code-switching.
+LIVE DATABASE OF CURRENT PATIENTS:
+${JSON.stringify(livePatients, null, 2)}
 
-SCHEMA REQUIREMENTS:
-Respond with a strict JSON object with this EXACT structure (no markdown fences, pure JSON):
-{
-  "intent": "UPSERT_RECORD | NAVIGATE_RECORDS | NAVIGATE_VOICE | QUERY_DATE | EXPORT_EXCEL | CHAT",
-  "matchedRecordId": "existing record id if updating an existing patient, else null",
-  "recordData": {
-    "patientName": "Clean English Title-Case name (transliterated from Telugu/Hindi/etc., never 'Beneficiary' if a name was spoken)",
-    "mobileNumber": "Digits only (collapsed from spaced/spoken digits)",
-    "age": "Numeric age string or null",
-    "symptoms": "Clean clinical English summary of symptoms or null",
-    "actionReferral": "Appropriate ASHA primary-health action/referral in English or null",
-    "priority": "HIGH RISK | ROUTINE"
-  },
-  "targetDate": "YYYY-MM-DD if QUERY_DATE, else null",
-  "replyLanguageBcp47": "te-IN | hi-IN | en-IN | ta-IN | kn-IN | bn-IN | mr-IN",
-  "spokenReply": "Warm, natural ChatGPT-style female assistant response in the exact language the Helper spoke on this turn, addressing her by name + respectful honorific (e.g., Padma garu)"
-}
+INSTRUCTIONS:
+1. SEMANTIC COMPREHENSION (ZERO BRITTLE RULES):
+   - Understand the speaker's true intent semantically from the raw speech-to-text transcript.
+   - Never treat grammatical words, postpositions (like -ki, -ni, -gari, -to in Telugu), or speech-to-text phonetic artifacts as part of a person's name.
+   - Transliterate Telugu/regional names cleanly into English Title-Case (e.g., "హరి" -> "Hari", "అనిత" -> "Anitha", "రమేష్" -> "Ramesh"). Never use placeholders like "పేరు" or "నేమ్" as a patient's name!
+   - Translate symptoms and clinical actions into clean English for table columns (e.g., "కాలు వాపు" -> "Pedal edema", "జ్వరం" -> "Fever").
 
-INTENT RULES:
-1. "UPSERT_RECORD":
-   - Helper is logging a new patient, or updating an existing patient's details (name, age, mobile, symptoms, fever, etc.).
-   - If mobile or patientName matches a record in existingRecords, set "matchedRecordId" to that record's id so it updates in-place. Otherwise set null.
-   - If priority is "HIGH RISK" (high fever 103+, pedal edema, severe headache in pregnancy, convulsions, bleeding, preeclampsia), explicitly mark "HIGH RISK".
-2. "NAVIGATE_RECORDS":
-   - Helper wants to view register or see records ("records open cheyyi", "show records", "view register", "records dikhao").
-3. "NAVIGATE_VOICE":
-   - Helper wants to return to the voice studio ("voice open cheyyi", "back to voice", "voice studio", "voice dikhao").
-4. "QUERY_DATE":
-   - Helper asks for records of a particular date ("yesterday records", "ninna records", "show records for 25th November", "kal ke records"). Set targetDate to YYYY-MM-DD.
-5. "EXPORT_EXCEL":
-   - Helper wants to export/download register to Excel ("export excel", "download excel", "sheet download cheyyi", "excel bhejo").
-6. "CHAT":
-   - Greetings ("hello", "namaskaram"), small talk, or summaries ("how many records today?", "enni records unnayi?").`;
+2. STRICT TOOL USAGE:
+   - If the speaker is referring to someone already in the patient list above (even with minor phonetic spelling variations or spoken in Telugu), ALWAYS call "update_patient" using their exact "patient_id".
+   - Only call "create_patient" for a genuinely brand-new person who is NOT in the patient list.
+   - For navigation or general talk without patient changes, reply in natural conversational text without calling patient tools.
 
-  const userPayload = {
-    transcript: transcript.trim(),
-    preferredLang: helperLang,
-    preferredBcp47: helperBcp47,
-    selectedDate,
-    existingRecords: relevantRecords,
-  };
+3. CONVERSATIONAL REPLY:
+   - Generate "conversational_reply" in the exact natural language and dialect the user spoke (Telugu, Tenglish, or English), speaking warmly like a helpful human colleague addressing the helper respectfully (e.g., ${helperName} garu).`;
+
+  const userPrompt = `Spoken Voice Transcript: "${transcript.trim()}"`;
 
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 9500);
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
 
-    const response = await fetch(`${BASE_URL}/chat/completions`, {
+    // Same-origin relative call to server proxy route (Zero CORS, zero client-exposed keys)
+    const response = await fetch(API_ENDPOINT, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${API_KEY}`,
       },
       body: JSON.stringify({
-        model: MODEL,
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content: JSON.stringify(userPayload) },
+          { role: 'user', content: userPrompt },
         ],
+        tools: PATIENT_MANAGEMENT_TOOLS,
+        tool_choice: 'auto',
         temperature: 0.1,
-        response_format: { type: 'json_object' },
       }),
       signal: controller.signal,
     });
 
     clearTimeout(timeoutId);
 
-    if (!response.ok) {
-      console.warn(`FreeLLMAPI error: ${response.status} ${response.statusText}`);
-      return null;
+    if (response.ok) {
+      const json = await response.json();
+      const choice = json?.choices?.[0];
+      const message = choice?.message;
+
+      let toolExecution: ToolCallExecution = {
+        tool: null,
+        conversational_reply: '',
+      };
+
+      // 1. Native OpenAI/Gemini Tool Calling (message.tool_calls)
+      if (message?.tool_calls && Array.isArray(message.tool_calls) && message.tool_calls.length > 0) {
+        const call = message.tool_calls[0];
+        const toolName = call.function?.name;
+        let args: any = {};
+        try {
+          args = typeof call.function?.arguments === 'string'
+            ? JSON.parse(call.function.arguments)
+            : call.function.arguments || {};
+        } catch (parseErr) {
+          console.error('Failed to parse function call arguments:', parseErr);
+        }
+
+        if (toolName === 'update_patient' || toolName === 'update_patient_record') {
+          toolExecution = {
+            tool: 'update_patient',
+            patient_id: args.patient_id ? String(args.patient_id) : null,
+            updates: args.updates || args.updated_fields || {},
+            conversational_reply:
+              args.conversational_reply ||
+              args.reply_text ||
+              `${helperName} garu, patient record update chesanu.`,
+          };
+        } else if (toolName === 'create_patient' || toolName === 'create_patient_record') {
+          toolExecution = {
+            tool: 'create_patient',
+            new_patient: {
+              name: args.name || 'Patient',
+              mobile: args.mobile ? String(args.mobile) : undefined,
+              age: args.age !== undefined && args.age !== null ? String(args.age) : undefined,
+              symptoms: args.symptoms || undefined,
+              action: args.action || undefined,
+              priority: (args.priority || 'ROUTINE').toUpperCase().includes('HIGH') ? 'HIGH RISK' : 'ROUTINE',
+            },
+            conversational_reply:
+              args.conversational_reply ||
+              args.reply_text ||
+              `${helperName} garu, kotha patient record add chesanu.`,
+          };
+        }
+      }
+
+      // 2. Fallback: Parse serialized JSON in message.content if model generated content instead of tool_calls
+      if (!toolExecution.tool && typeof message?.content === 'string') {
+        const content = message.content.trim();
+        if (content.startsWith('{') || content.includes('"tool"') || content.includes('update_patient') || content.includes('create_patient')) {
+          try {
+            const parsed = cleanAndParseJson(content);
+            if (parsed) {
+              if (parsed.name === 'update_patient' || parsed.tool === 'update_patient') {
+                const args = parsed.arguments || parsed.parameters || parsed;
+                toolExecution = {
+                  tool: 'update_patient',
+                  patient_id: args.patient_id ? String(args.patient_id) : null,
+                  updates: args.updates || args.updated_fields || {},
+                  conversational_reply:
+                    args.conversational_reply ||
+                    args.reply_text ||
+                    `${helperName} garu, patient record update chesanu.`,
+                };
+              } else if (parsed.name === 'create_patient' || parsed.tool === 'create_patient') {
+                const args = parsed.arguments || parsed.parameters || parsed;
+                toolExecution = {
+                  tool: 'create_patient',
+                  new_patient: {
+                    name: args.name || 'Patient',
+                    mobile: args.mobile ? String(args.mobile) : undefined,
+                    age: args.age !== undefined && args.age !== null ? String(args.age) : undefined,
+                    symptoms: args.symptoms || undefined,
+                    action: args.action || undefined,
+                    priority: (args.priority || 'ROUTINE').toUpperCase().includes('HIGH') ? 'HIGH RISK' : 'ROUTINE',
+                  },
+                  conversational_reply:
+                    args.conversational_reply ||
+                    args.reply_text ||
+                    `${helperName} garu, kotha patient record add chesanu.`,
+                };
+              }
+            }
+          } catch {}
+        }
+      }
+
+      // 3. Plain Text Response (e.g. clarification, greetings, navigation query)
+      if (!toolExecution.tool) {
+        const plainText = message?.content || (choice?.text ? choice.text.trim() : '');
+        toolExecution = {
+          tool: null,
+          conversational_reply: plainText || `Namaskaram ${helperName} garu, cheppandi.`,
+        };
+      }
+
+      return assembleResponse(
+        toolExecution,
+        helperBcp47,
+        todayDate,
+        transcript,
+        false
+      );
+    } else {
+      const errorJson = await response.json().catch(() => ({}));
+      console.error(
+        `[FreeLLMAPI Error] HTTP ${response.status} from ${API_ENDPOINT}:`,
+        errorJson
+      );
+      const errMsg =
+        helperLang === 'Telugu'
+          ? 'FreeLLMAPI gateway error vachindi. Server status chudandi.'
+          : errorJson.error || `FreeLLMAPI returned error ${response.status}. Please check server logs.`;
+      return assembleResponse(
+        { tool: null, conversational_reply: errMsg },
+        helperBcp47,
+        todayDate,
+        transcript,
+        true
+      );
     }
+  } catch (err: any) {
+    console.error(`[FreeLLMAPI Connection Error] Failed connecting to ${API_ENDPOINT}:`, err);
+    const errorMsg =
+      helperLang === 'Telugu'
+        ? 'FreeLLMAPI gateway connect kaaledu. Dayachesi FreeLLM gateway running lo undo ledo chudandi.'
+        : 'Could not connect to FreeLLMAPI gateway. Please check if the FreeLLM gateway is running.';
 
-    const json = await response.json();
-    const rawContent =
-      typeof json?.choices?.[0]?.message?.content === 'string'
-        ? json.choices[0].message.content
-        : json?.choices?.[0]?.message?.content
-        ? JSON.stringify(json.choices[0].message.content)
-        : null;
-
-    if (!rawContent) {
-      return null;
-    }
-
-    const parsed: LlmVoiceAgentResponse = cleanAndParseJson(rawContent);
-
-    // Validate required fields
-    if (!parsed || !parsed.intent || !parsed.spokenReply) {
-      return null;
-    }
-
-    // Default reply language fallback if missing
-    if (!parsed.replyLanguageBcp47) {
-      parsed.replyLanguageBcp47 = helperBcp47 || 'te-IN';
-    }
-
-    return parsed;
-  } catch (err) {
-    console.warn('FreeLLMAPI gateway error or unreachable, falling back to local engine:', err);
-    return null;
+    // ZERO Broken Fallback Parsing: Never insert raw words or dummy default rows!
+    return assembleResponse(
+      { tool: null, conversational_reply: errorMsg },
+      helperBcp47,
+      todayDate,
+      transcript,
+      true
+    );
   }
 }

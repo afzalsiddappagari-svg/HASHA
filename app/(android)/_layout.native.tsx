@@ -47,18 +47,17 @@ export default function AndroidTabsLayout() {
           <HashaLogo size={32} variant="horizontal" showTagline={false} />
         </View>
 
-        {/* Top-Right Corner: Compact Profile Badge (Padma • ASHA-1042) -> Opens Edit Profile */}
+        {/* Top-Right Corner: Single Circular Employee Avatar -> Opens Edit Profile */}
         {isLoggedIn && (
           <TouchableOpacity
-            style={styles.profileBadge}
+            style={styles.avatarButton}
             onPress={() => setIsEditProfileOpen(true)}
             activeOpacity={0.8}
             accessibilityLabel="Edit Profile"
           >
-            <Text style={styles.profileText} numberOfLines={1}>
-              {helperName} • {helperId}
-            </Text>
-            <Ionicons name="settings-outline" size={14} color="#D84B78" />
+            <View style={styles.avatarCircle}>
+              <Ionicons name="person" size={20} color="#D84B78" />
+            </View>
           </TouchableOpacity>
         )}
       </View>
@@ -135,21 +134,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  profileBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FDECF1',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#F3DCE3',
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    gap: 8,
+  avatarButton: {
+    padding: 2,
   },
-  profileText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#2D1B22',
+  avatarCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: '#FDECF1',
+    borderWidth: 1.5,
+    borderColor: '#D84B78',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#D84B78',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    elevation: 2,
   },
   logoutBtn: {
     padding: 2,
